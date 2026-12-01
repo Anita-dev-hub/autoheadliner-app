@@ -1,3 +1,5 @@
+import BottomNav from "@/components/BottomNav";
+
 export default function AppShell({ children }) {
   return (
     <div className="min-h-dvh bg-charcoal">
