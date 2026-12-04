@@ -1,139 +1,433 @@
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Loader2, Smartphone, MessageSquare } from "lucide-react";
-import { MfaMethodSetup } from "@/components/auth/MfaMethodSetup";
-import { CodeField, MfaHeader, MfaNotice, ResendLine, useCooldown } from "@/components/auth/MfaParts";
 
-const METHODS = [
-  { id: "totp", name: "Authenticator app", icon: Smartphone,
-    description: "Use an app like Google Authenticator or Duo to generate secure sign-in codes." },
-  { id: "sms", name: "Text messages", icon: MessageSquare, description: "Get sign-in codes sent to your phone by text message." },
-];
-const SMS_RESEND_SECONDS = 30;
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { router } from "expo-router";
+import { supabase } from "@/api/Client";
 
-// Two-factor authentication settings: enable, replace or disable a method. Card content, shown
-// with <MfaScreen>. session is the mfaSession that just verified a management sign-in; its grant
-// lasts a few minutes, so an expired one sends the user back through /mfa.
-// The helper also offers session.forgetDevices(code, method) for a "forget remembered devices" control.
-export function MfaManage({ session, returnTo }) {
-  const [status, setStatus] = useState(null);
-  const [view, setView] = useState({ name: "list" });
-  const [error, setError] = useState(null);
+const COLORS = {
+  background: "#0D0F12",
+  card: "#17191D",
+  gold: "#D6A75C",
+  white: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#3F3F46",
+  danger: "#F87171",
+};
 
-  const load = async () => {
-    setError(null);
-    try {
-      setStatus(await session.status());
-    } catch (err) {
-      setError(err);
-    }
-  };
-  useEffect(() => { load(); }, [session]);
-
-  const back = () => { setView({ name: "list" }); load(); };
-
-  return (
-    <div className="session-record-block">
-      <MfaHeader title="Two-factor authentication"
-        description="Add an extra layer of protection when signing in. You'll be asked for a code each time you sign in." />
-      {view.name === "setup" && <MfaMethodSetup session={session} method={view.method} signInPath="/mfa" onDone={back} onBack={() => setView({ name: "list" })} />}
-      {view.name === "disable" && <Disable session={session} method={view.method} onDone={back} onBack={() => setView({ name: "list" })} />}
-      {view.name === "list" && (
-        <div className="space-y-4">
-          <MfaNotice error={error} signInPath="/mfa" />
-          {!status && !error && <Loader2 className="mx-auto w-6 h-6 animate-spin text-muted-foreground" />}
-          {status && METHODS.map(({ id, name, icon: Icon, description }) => {
-            const enrolled = status.methods.includes(id);
-            return (
-              <div key={id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
-                <Icon className="w-5 h-5 text-muted-foreground shrink-0" aria-hidden="true" />
-                <div className="flex-1 min-w-[10rem]">
-                  <p className="font-medium">{name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {enrolled ? (id === "sms" && status.phone_hint ? `Enabled · ${status.phone_hint}` : "Enabled") : description}
-                  </p>
-                </div>
-                {/* On a narrow screen the actions drop below the method instead of squeezing it. */}
-                <div className="flex gap-2 ml-auto">
-                  <Button size="sm" variant="outline" onClick={() => setView({ name: "setup", method: id })}>
-                    {enrolled ? "Replace" : "Enable"}
-                  </Button>
-                  {enrolled && (
-                    <Button size="sm" variant="ghost" onClick={() => setView({ name: "disable", method: id })}>
-                      Disable
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          <Button className="w-full h-12 font-medium" onClick={() => { window.location.href = returnTo; }}>
-            Done
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Disables a method after a fresh code from that same method.
-function Disable({ session, method, onDone, onBack }) {
+export function MfaManage({ returnTo = "/" }) {
+  const [factors, setFactors] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
   const [code, setCode] = useState("");
-  const [codeSent, setCodeSent] = useState(method === "totp");
-  const [error, setError] = useState(null);
+  const [challengeId, setChallengeId] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [cooldown, setCooldown] = useCooldown();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  const run = async (task) => {
-    setError(null);
-    setBusy(true);
+  const loadFactors = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      return await task();
+      const { data, error: factorError } =
+        await supabase.auth.mfa.listFactors();
+
+      if (factorError) throw factorError;
+
+      const allFactors = [
+        ...(data?.totp || []).map((factor) => ({
+          ...factor,
+          factorType: "totp",
+        })),
+        ...(data?.phone || []).map((factor) => ({
+          ...factor,
+          factorType: "phone",
+        })),
+      ];
+
+      setFactors(allFactors);
     } catch (err) {
-      setError(err);
-      return null;
+      setError(err?.message || "Неуспешно зареждане на MFA настройките.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFactors();
+  }, [loadFactors]);
+
+  const startDisable = async (factor) => {
+    setSelected(factor);
+    setCode("");
+    setChallengeId(null);
+    setError("");
+    setMessage("");
+    setBusy(true);
+
+    try {
+      const { data, error: challengeError } =
+        await supabase.auth.mfa.challenge({
+          factorId: factor.id,
+        });
+
+      if (challengeError) throw challengeError;
+
+      setChallengeId(data.id);
+      setMessage(
+        factor.factorType === "phone"
+          ? "Изпратихме код за потвърждение на телефона."
+          : "Въведи текущия код от приложението за удостоверяване."
+      );
+    } catch (err) {
+      setError(err?.message || "Неуспешно започване на потвърждението.");
     } finally {
       setBusy(false);
     }
   };
 
-  const sendCode = async () => {
-    if (await run(() => session.sendProofCode())) {
-      setCodeSent(true);
-      setCooldown(SMS_RESEND_SECONDS);
+  const cancelDisable = () => {
+    setSelected(null);
+    setCode("");
+    setChallengeId(null);
+    setError("");
+    setMessage("");
+  };
+
+  const confirmDisable = async () => {
+    if (!selected || !challengeId || code.trim().length < 6 || busy) {
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const { error: verifyError } =
+        await supabase.auth.mfa.verify({
+          factorId: selected.id,
+          challengeId,
+          code: code.trim(),
+        });
+
+      if (verifyError) throw verifyError;
+
+      const { error: unenrollError } =
+        await supabase.auth.mfa.unenroll({
+          factorId: selected.id,
+        });
+
+      if (unenrollError) throw unenrollError;
+
+      setSelected(null);
+      setCode("");
+      setChallengeId(null);
+      setMessage("Методът за удостоверяване е премахнат успешно.");
+
+      await loadFactors();
+    } catch (err) {
+      setError(err?.message || "Неуспешно премахване на MFA метода.");
+      setCode("");
+    } finally {
+      setBusy(false);
     }
   };
 
-  const confirm = async (value = code) => {
-    if (busy || value.length < 6) return;
-    if (await run(() => session.removeMethod(method, value, method))) onDone();
-    else setCode("");
+  const finish = () => {
+    const destination =
+      typeof returnTo === "string" &&
+      returnTo.startsWith("/") &&
+      !returnTo.startsWith("//")
+        ? returnTo
+        : "/";
+
+    router.replace(destination);
   };
 
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={COLORS.gold} />
+        <Text style={styles.muted}>Зареждане на настройките...</Text>
+      </View>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-center">
-        {method === "totp" ? "Enter a code from your authenticator app" : "Verify with a code sent to your phone"}
-      </h2>
-      <MfaNotice error={error} signInPath="/mfa" />
-      {codeSent ? (
-        <>
-          <CodeField id="mfa-disable-code" value={code} onChange={setCode} onComplete={confirm} />
-          {method === "sms" && <ResendLine cooldown={cooldown} disabled={busy} onResend={sendCode} />}
-        </>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.title}>Двуфакторна автентикация</Text>
+
+      <Text style={styles.description}>
+        Управлявай допълнителните методи за защита на своя профил.
+      </Text>
+
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+
+      {selected ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>
+            {selected.factorType === "totp"
+              ? "Потвърди с Authenticator приложение"
+              : "Потвърди с SMS"}
+          </Text>
+
+          <Text style={styles.description}>
+            Потвърди самоличността си, преди да премахнем този метод.
+          </Text>
+
+          <TextInput
+            value={code}
+            onChangeText={(value) =>
+              setCode(value.replace(/\D/g, "").slice(0, 8))
+            }
+            placeholder="Код за потвърждение"
+            placeholderTextColor={COLORS.muted}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            maxLength={8}
+            style={styles.input}
+          />
+
+          <Pressable
+            onPress={confirmDisable}
+            disabled={busy || !challengeId || code.length < 6}
+            style={[
+              styles.primaryButton,
+              (busy || !challengeId || code.length < 6) &&
+                styles.disabled,
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator color="#111111" />
+            ) : (
+              <Text style={styles.primaryText}>Потвърди и премахни</Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={cancelDisable}
+            disabled={busy}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryText}>Отказ</Text>
+          </Pressable>
+        </View>
       ) : (
-        <Button className="w-full h-11" disabled={busy} onClick={sendCode}>
-          {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-          Send Code
-        </Button>
+        <>
+          {factors.length === 0 ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Няма добавени методи</Text>
+              <Text style={styles.description}>
+                Все още няма регистрирани MFA методи за този профил.
+              </Text>
+            </View>
+          ) : (
+            factors.map((factor) => {
+              const verified = factor.status === "verified";
+
+              return (
+                <View key={factor.id} style={styles.card}>
+                  <View style={styles.factorHeader}>
+                    <Text style={styles.cardTitle}>
+                      {factor.factorType === "totp"
+                        ? "Authenticator приложение"
+                        : "SMS удостоверяване"}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.status,
+                        verified ? styles.active : styles.inactive,
+                      ]}
+                    >
+                      {verified ? "Активен" : "Непотвърден"}
+                    </Text>
+                  </View>
+
+                  {factor.factorType === "phone" && factor.phone ? (
+                    <Text style={styles.muted}>{factor.phone}</Text>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => startDisable(factor)}
+                    disabled={busy || !verified}
+                    style={[
+                      styles.removeButton,
+                      !verified && styles.disabled,
+                    ]}
+                  >
+                    <Text style={styles.removeText}>
+                      Премахни метода
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })
+          )}
+
+          <Pressable
+            onPress={() => router.push("/mfa-setup")}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryText}>Добави нов метод</Text>
+          </Pressable>
+        </>
       )}
-      <div className="grid grid-cols-2 gap-3 pt-2">
-        <Button variant="outline" className="h-11" disabled={busy} onClick={onBack}>Cancel</Button>
-        <Button className="h-11" disabled={busy || !codeSent || code.length < 6} onClick={() => confirm()}>
-          {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-          Verify & Disable
-        </Button>
-      </div>
-    </div>
+
+      <Pressable onPress={finish} style={styles.doneButton}>
+        <Text style={styles.secondaryText}>Готово</Text>
+      </Pressable>
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  container: {
+    flexGrow: 1,
+    padding: 22,
+    justifyContent: "center",
+  },
+  center: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    color: COLORS.white,
+    fontSize: 24,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  description: {
+    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    marginBottom: 18,
+  },
+  muted: {
+    color: COLORS.muted,
+    fontSize: 13,
+    marginTop: 8,
+  },
+  card: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 14,
+  },
+  cardTitle: {
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  factorHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+  },
+  status: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  active: {
+    color: "#4ADE80",
+  },
+  inactive: {
+    color: COLORS.muted,
+  },
+  input: {
+    height: 52,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    color: COLORS.white,
+    textAlign: "center",
+    fontSize: 20,
+    letterSpacing: 6,
+    marginVertical: 16,
+  },
+  primaryButton: {
+    minHeight: 48,
+    backgroundColor: COLORS.gold,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    marginTop: 10,
+  },
+  primaryText: {
+    color: "#111111",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  secondaryButton: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  secondaryText: {
+    color: COLORS.white,
+    fontWeight: "600",
+  },
+  removeButton: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 14,
+  },
+  removeText: {
+    color: COLORS.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  doneButton: {
+    alignItems: "center",
+    padding: 16,
+    marginTop: 8,
+  },
+  error: {
+    color: COLORS.danger,
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  success: {
+    color: "#4ADE80",
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+});

@@ -1,77 +1,259 @@
-import { Lock, LogIn, Mail } from "lucide-react";
-import { useState } from "react";
-import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { MfaFlow } from "@/components/auth/MfaFlow";
-import { MfaScreen } from "@/components/auth/MfaParts";
-import { loginWithMfa } from "@/lib/authMfa";
-import { safeReturnTo } from "@/lib/authReturnTo";
 
-// Страница /login. ?returnTo= е мястото, където потребителят се връща след вход.
+import { useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  ActivityIndicator,
+} from "react-native";
+import { Lock, LogIn, Mail } from "lucide-react-native";
+import { router } from "expo-router";
+
+import { supabase } from "@/api/Client";
+import { AuthLayout } from "@/components/auth/AuthLayout";
+import { GoogleIcon } from "@/components/auth/GoogleIcon";
+
 export function LoginPage() {
-  const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mfaChallenge, setMfaChallenge] = useState(null);
 
-  async function submit(e) {
-    e.preventDefault();
+  async function submit() {
     setError("");
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
+      setError("Моля, въведете имейл и парола.");
+      return;
+    }
+
     setBusy(true);
+
     try {
-      const result = await loginWithMfa(email, password);
-      if (result.mfa_required) {
-        setMfaChallenge(result);
-        return;
+      const { error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+
+      if (loginError) {
+        throw loginError;
       }
-      window.location.href = returnTo;
+
+      router.replace("/");
     } catch (err) {
-      setError(err.message || "Невалиден имейл или парола.");
+      setError(
+        err?.message === "Invalid login credentials"
+          ? "Невалиден имейл или парола."
+          : err?.message || "Възникна грешка при входа."
+      );
+    } finally {
       setBusy(false);
     }
   }
 
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
+  async function googleLogin() {
+    setError(
+      "Google входът ще бъде активиран след настройката на Supabase OAuth."
+    );
+  }
 
   return (
-    <AuthLayout icon={LogIn} title="Добре дошли" subtitle="Влезте в профила си в AutoRoof">
-      <GoogleButton returnTo={returnTo} onError={setError} />
-      <OrDivider />
-      <AuthError>{error}</AuthError>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="login-email">Имейл</Label>
-          <div className="relative">
-            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="login-email" type="email" autoComplete="email" autoFocus placeholder="ime@primer.bg" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 pl-10" required />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="login-password">Парола</Label>
-            <AuthLink to="/forgot-password" returnTo={returnTo} className="text-xs text-primary hover:underline">
-              Забравена парола?
-            </AuthLink>
-          </div>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
-          </div>
-        </div>
-        <SubmitButton busy={busy} busyLabel="Влизане…">
-          Вход
-        </SubmitButton>
-      </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Нямате профил?{" "}
-        <AuthLink to="/register" returnTo={returnTo}>
-          Регистрация
-        </AuthLink>
-      </p>
+    <AuthLayout
+      icon={LogIn}
+      title="Добре дошли"
+      subtitle="Влезте в профила си в AutoRoof"
+    >
+      <View style={styles.container}>
+        <Pressable style={styles.googleButton} onPress={googleLogin}>
+          <GoogleIcon size={20} />
+          <Text style={styles.googleText}>Продължи с Google</Text>
+        </Pressable>
+
+        <View style={styles.divider}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>ИЛИ</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        {!!error && (
+          <Text style={styles.error}>{error}</Text>
+        )}
+
+        <Text style={styles.label}>Имейл</Text>
+
+        <View style={styles.inputContainer}>
+          <Mail size={18} color="#999999" />
+          <TextInput
+            style={styles.input}
+            placeholder="ime@primer.bg"
+            placeholderTextColor="#888888"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            editable={!busy}
+            returnKeyType="next"
+          />
+        </View>
+
+        <View style={styles.passwordHeader}>
+          <Text style={styles.label}>Парола</Text>
+
+          <Pressable
+            onPress={() => router.push("/forgot-password")}
+          >
+            <Text style={styles.forgotText}>Забравена парола?</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.inputContainer}>
+          <Lock size={18} color="#999999" />
+          <TextInput
+            style={styles.input}
+            placeholder="••••••••"
+            placeholderTextColor="#888888"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            editable={!busy}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+        </View>
+
+        <Pressable
+          style={[styles.submitButton, busy && styles.disabledButton]}
+          onPress={submit}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator color="#111111" />
+          ) : (
+            <Text style={styles.submitText}>Вход</Text>
+          )}
+        </Pressable>
+
+        <View style={styles.registerRow}>
+          <Text style={styles.registerText}>Нямате профил? </Text>
+          <Pressable onPress={() => router.push("/register")}>
+            <Text style={styles.registerLink}>Регистрация</Text>
+          </Pressable>
+        </View>
+      </View>
     </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    width: "100%",
+    gap: 12,
+  },
+  googleButton: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: "#444444",
+    borderRadius: 10,
+    backgroundColor: "#191919",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  googleText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  divider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginVertical: 8,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#383838",
+  },
+  dividerText: {
+    color: "#888888",
+    fontSize: 11,
+  },
+  label: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  inputContainer: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#343434",
+    borderRadius: 10,
+    backgroundColor: "#191919",
+  },
+  input: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 15,
+    paddingVertical: 12,
+  },
+  passwordHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  forgotText: {
+    color: "#D6A75C",
+    fontSize: 12,
+  },
+  submitButton: {
+    minHeight: 50,
+    borderRadius: 10,
+    backgroundColor: "#D6A75C",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  submitText: {
+    color: "#111111",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  error: {
+    color: "#FF7777",
+    fontSize: 13,
+  },
+  registerRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    marginTop: 16,
+  },
+  registerText: {
+    color: "#AAAAAA",
+    fontSize: 13,
+  },
+  registerLink: {
+    color: "#D6A75C",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+});

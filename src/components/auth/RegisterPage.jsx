@@ -1,219 +1,540 @@
-import { Lock, Mail, Phone, User, UserPlus } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { supabase } from "@/api/Client";
-import { AuthLayout } from "@/components/auth/AuthLayout";
-import { MfaFlow } from "@/components/auth/MfaFlow";
-import { MfaScreen } from "@/components/auth/MfaParts";
-import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
-import { Input } from "@/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { Label } from "@/components/ui/label";
-import { passwordSchema, profileSchema } from "@/lib/validation";
-import { safeReturnTo } from "@/lib/authReturnTo";
-import { supabase } from "../../api/Client";
 
-const isAlreadyVerified = (err) => err?.status === 400 && /already verified/i.test(err?.message ?? "");
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import {
+  Lock,
+  Mail,
+  Phone,
+  User,
+  UserPlus,
+} from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
+import { AuthLayout } from "@/components/auth/AuthLayout";
+import {
+  AuthError,
+  AuthLink,
+  GoogleButton,
+  OrDivider,
+  SubmitButton,
+} from "@/components/auth/parts";
+import {
+  passwordSchema,
+  profileSchema,
+} from "@/lib/validation";
+import { safeReturnTo } from "@/lib/authReturnTo";
+
+const COLORS = {
+  primary: "#D6A75C",
+  background: "#181A1F",
+  input: "#22252B",
+  text: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#3F3F46",
+  danger: "#F87171",
+};
 
 function collectErrors(result) {
   const errors = {};
+
   for (const issue of result.error.issues) {
     const key = issue.path[0];
-    if (key && !errors[key]) errors[key] = issue.message;
+
+    if (key && !errors[key]) {
+      errors[key] = issue.message;
+    }
   }
+
   return errors;
 }
 
-/**
- * /register: регистрация → код по имейл → verifyOtp → setToken.
- * Регистрацията не влиза в профила автоматично (акаунтът е непотвърден),
- * затова стъпката с кода никога не се пропуска.
- */
+function FormField({
+  label,
+  icon: Icon,
+  value,
+  onChangeText,
+  placeholder,
+  error,
+  ...inputProps
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+
+      <View style={[styles.inputWrapper, error && styles.inputError]}>
+        <Icon size={18} color={COLORS.muted} />
+
+        <TextInput
+          style={styles.input}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={COLORS.muted}
+          editable={inputProps.editable !== false}
+          {...inputProps}
+        />
+      </View>
+
+      {error ? (
+        <Text style={styles.fieldError}>{error}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function RegisterPage() {
+  const router = useRouter();
   const returnTo = safeReturnTo();
+
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [otpCode, setOtpCode] = useState("");
+
   const [step, setStep] = useState("form");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const [mfaChallenge, setMfaChallenge] = useState(null);
 
-  async function register(e) {
-    e.preventDefault();
+  const normalizedEmail = email.trim().toLowerCase();
+
+  async function register() {
     setError("");
+    setNotice("");
     setFieldErrors({});
 
-    const profile = profileSchema.safeParse({ full_name: fullName, phone, avatar_url: "" });
+    const profile = profileSchema.safeParse({
+      full_name: fullName.trim(),
+      phone: phone.trim(),
+      avatar_url: "",
+    });
+
     if (!profile.success) {
       setFieldErrors(collectErrors(profile));
       return;
     }
+
     const pass = passwordSchema.safeParse(password);
+
     if (!pass.success) {
-      setFieldErrors({ password: pass.error.issues[0].message });
+      setFieldErrors({
+        password: pass.error.issues[0]?.message || "Невалидна парола.",
+      });
       return;
     }
+
     if (password !== confirm) {
-      setFieldErrors({ confirm: "Паролите не съвпадат." });
+      setFieldErrors({
+        confirm: "Паролите не съвпадат.",
+      });
       return;
     }
 
     setBusy(true);
+
     try {
-      await supabase.auth.register({ email, password });
+      const { data, error: signUpError } =
+        await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+              phone: phone.trim(),
+              avatar_url: "",
+            },
+          },
+        });
+
+      if (signUpError) {
+        throw signUpError;
+      }
+
+      if (data.session) {
+        router.replace(returnTo);
+        return;
+      }
+
+      if (!data.user) {
+        throw new Error("Регистрацията не беше завършена.");
+      }
+
       setStep("otp");
+      setNotice(
+        "Изпратихме код за потвърждение на имейл адреса ви."
+      );
     } catch (err) {
-      setError(err.message || "Регистрацията не беше успешна.");
+      setError(
+        err?.message || "Регистрацията не беше успешна."
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function verify(e) {
-    e.preventDefault();
+  async function verify() {
     setError("");
+    setNotice("");
+
+    if (!/^\d{6}$/.test(otpCode)) {
+      setError("Въведете валиден 6-цифрен код.");
+      return;
+    }
+
     setBusy(true);
+
     try {
-      const result = await supabase.auth.verifyOtp({ email, otpCode });
-      if (result?.mfa_required) {
-        setMfaChallenge(result);
-        return;
+      const { data, error: verifyError } =
+        await supabase.auth.verifyOtp({
+          email: normalizedEmail,
+          token: otpCode,
+          type: "email",
+        });
+
+      if (verifyError) {
+        throw verifyError;
       }
-      if (result?.access_token) supabase.auth.setToken(result.access_token);
-      try {
-        await supabase.auth.updateMe({ full_name: fullName, phone });
-      } catch {
-        // Името и телефонът могат да се добавят и по-късно от профила.
+
+      if (!data.session) {
+        throw new Error(
+          "Имейлът е потвърден, но сесията не беше създадена. Моля, влезте в профила си."
+        );
       }
-      window.location.href = returnTo;
+
+      router.replace(returnTo);
     } catch (err) {
-      if (isAlreadyVerified(err)) setStep("already_verified");
-      else setError(err.message || "Невалиден код за потвърждение.");
+      setError(
+        err?.message || "Невалиден код за потвърждение."
+      );
+    } finally {
       setBusy(false);
     }
   }
 
   async function resend() {
     setError("");
+    setNotice("");
+    setBusy(true);
+
     try {
-      await supabase.auth.resendOtp(email);
-      toast("Кодът е изпратен", { description: "Проверете имейла си за новия код." });
+      const { error: resendError } =
+        await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+        });
+
+      if (resendError) {
+        throw resendError;
+      }
+
+      setOtpCode("");
+      setNotice("Изпратихме нов код на имейла ви.");
     } catch (err) {
-      if (isAlreadyVerified(err)) setStep("already_verified");
-      else setError(err.message || "Кодът не беше изпратен.");
+      setError(
+        err?.message || "Кодът не беше изпратен."
+      );
+    } finally {
+      setBusy(false);
     }
-  }
-
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
-
-  if (step === "already_verified") {
-    return (
-      <AuthLayout icon={UserPlus} title="Създайте профил" subtitle="Регистрация в AutoRoof">
-        <p className="mb-4 text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{email}</span> вече е потвърден. Влезте, за да продължите.
-        </p>
-        <AuthLink to="/login" returnTo={returnTo} className="inline-flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground hover:bg-primary/90">
-          Вход
-        </AuthLink>
-      </AuthLayout>
-    );
   }
 
   if (step === "otp") {
     return (
-      <AuthLayout icon={UserPlus} title="Създайте профил" subtitle="Потвърдете имейла си">
-        <form onSubmit={verify}>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Изпратихме 6-цифрен код на <span className="font-medium text-foreground">{email}</span>.
-          </p>
+      <AuthLayout
+        icon={UserPlus}
+        title="Създайте профил"
+        subtitle="Потвърдете имейла си"
+      >
+        <View style={styles.container}>
+          <Text style={styles.description}>
+            Изпратихме 6-цифрен код на:
+          </Text>
+
+          <Text style={styles.emailText}>
+            {normalizedEmail}
+          </Text>
+
           <AuthError>{error}</AuthError>
-          <div className="mb-6 flex justify-center">
-            <InputOTP maxLength={6} value={otpCode} onChange={setOtpCode} autoFocus autoComplete="one-time-code">
-              <InputOTPGroup>
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <InputOTPSlot key={i} index={i} />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          </div>
-          <SubmitButton busy={busy} busyLabel="Проверка…" disabled={busy || otpCode.length < 6}>
-            Потвърди
+
+          {notice ? (
+            <Text style={styles.notice}>{notice}</Text>
+          ) : null}
+
+          <Text style={styles.label}>Код за потвърждение</Text>
+
+          <TextInput
+            style={[styles.input, styles.otpInput]}
+            value={otpCode}
+            onChangeText={(value) =>
+              setOtpCode(value.replace(/\D/g, "").slice(0, 6))
+            }
+            placeholder="000000"
+            placeholderTextColor={COLORS.muted}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={6}
+            editable={!busy}
+          />
+
+          <SubmitButton
+            busy={busy}
+            busyLabel="Проверка..."
+            disabled={busy || otpCode.length !== 6}
+            onPress={verify}
+          >
+            Потвърди имейла
           </SubmitButton>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Не получихте код?{" "}
-            <button type="button" onClick={resend} className="font-medium text-primary hover:underline">
-              Изпрати отново
-            </button>
-          </p>
-        </form>
+
+          <Pressable
+            onPress={resend}
+            disabled={busy}
+            style={styles.resendButton}
+          >
+            <Text style={styles.authLink}>
+              Не получихте код? Изпрати отново
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              setStep("form");
+              setOtpCode("");
+              setError("");
+              setNotice("");
+            }}
+            style={styles.backButton}
+          >
+            <Text style={styles.mutedText}>
+              Назад към регистрацията
+            </Text>
+          </Pressable>
+        </View>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout icon={UserPlus} title="Създайте профил" subtitle="Регистрация в AutoRoof">
-      <GoogleButton returnTo={returnTo} onError={setError} />
-      <OrDivider />
-      <AuthError>{error}</AuthError>
-      <form onSubmit={register} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="register-name">Име и фамилия</Label>
-          <div className="relative">
-            <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="register-name" autoComplete="name" autoFocus placeholder="Мария Иванова" value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-12 pl-10" disabled={busy} />
-          </div>
-          {fieldErrors.full_name && <p className="text-xs text-destructive">{fieldErrors.full_name}</p>}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="register-phone">Телефон</Label>
-          <div className="relative">
-            <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="register-phone" type="tel" autoComplete="tel" placeholder="+359 88 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12 pl-10" disabled={busy} />
-          </div>
-          {fieldErrors.phone && <p className="text-xs text-destructive">{fieldErrors.phone}</p>}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="register-email">Имейл</Label>
-          <div className="relative">
-            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="register-email" type="email" autoComplete="email" placeholder="ime@primer.bg" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 pl-10" disabled={busy} required />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="register-password">Парола</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="register-password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" disabled={busy} required />
-          </div>
-          {fieldErrors.password ? (
-            <p className="text-xs text-destructive">{fieldErrors.password}</p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Минимум 8 символа и поне една цифра.</p>
-          )}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="register-confirm">Повторете паролата</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="register-confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 pl-10" disabled={busy} required />
-          </div>
-          {fieldErrors.confirm && <p className="text-xs text-destructive">{fieldErrors.confirm}</p>}
-        </div>
-        <SubmitButton busy={busy} busyLabel="Създаване…">
-          Създай профил
-        </SubmitButton>
-      </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Вече имате профил?{" "}
-        <AuthLink to="/login" returnTo={returnTo}>
-          Вход
-        </AuthLink>
-      </p>
+    <AuthLayout
+      icon={UserPlus}
+      title="Създайте профил"
+      subtitle="Регистрация в AutoRoof"
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.container}>
+          <GoogleButton
+            returnTo={returnTo}
+            onError={setError}
+          />
+
+          <OrDivider />
+
+          <AuthError>{error}</AuthError>
+
+          {notice ? (
+            <Text style={styles.notice}>{notice}</Text>
+          ) : null}
+
+          <FormField
+            label="Име и фамилия"
+            icon={User}
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder="Име и фамилия"
+            autoComplete="name"
+            autoCapitalize="words"
+            editable={!busy}
+            error={fieldErrors.full_name}
+          />
+
+          <FormField
+            label="Телефон"
+            icon={Phone}
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="Телефонен номер"
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            editable={!busy}
+            error={fieldErrors.phone}
+          />
+
+          <FormField
+            label="Имейл"
+            icon={Mail}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="ime@primer.bg"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            editable={!busy}
+          />
+
+          <FormField
+            label="Парола"
+            icon={Lock}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Минимум 8 символа"
+            secureTextEntry
+            autoComplete="new-password"
+            editable={!busy}
+            error={fieldErrors.password}
+          />
+
+          {!fieldErrors.password ? (
+            <Text style={styles.helper}>
+              Минимум 8 символа и поне една цифра.
+            </Text>
+          ) : null}
+
+          <FormField
+            label="Повторете паролата"
+            icon={Lock}
+            value={confirm}
+            onChangeText={setConfirm}
+            placeholder="Повторете паролата"
+            secureTextEntry
+            autoComplete="new-password"
+            editable={!busy}
+            error={fieldErrors.confirm}
+          />
+
+          <SubmitButton
+            busy={busy}
+            busyLabel="Създаване..."
+            disabled={busy}
+            onPress={register}
+          >
+            Създай профил
+          </SubmitButton>
+
+          <View style={styles.footer}>
+            <Text style={styles.mutedText}>
+              Вече имате профил?{" "}
+            </Text>
+
+            <AuthLink to="/login" returnTo={returnTo}>
+              Вход
+            </AuthLink>
+          </View>
+        </View>
+      </ScrollView>
     </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    width: "100%",
+    gap: 14,
+  },
+  field: {
+    gap: 7,
+  },
+  label: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  inputWrapper: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: COLORS.input,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  input: {
+    flex: 1,
+    minHeight: 46,
+    color: COLORS.text,
+    fontSize: 15,
+    paddingVertical: 8,
+  },
+  inputError: {
+    borderColor: COLORS.danger,
+  },
+  fieldError: {
+    color: COLORS.danger,
+    fontSize: 12,
+  },
+  helper: {
+    color: COLORS.muted,
+    fontSize: 12,
+    marginTop: -8,
+  },
+  description: {
+    color: COLORS.muted,
+    fontSize: 14,
+    textAlign: "center",
+  },
+  emailText: {
+    color: COLORS.text,
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  otpInput: {
+    flex: 0,
+    width: "100%",
+    backgroundColor: COLORS.input,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    textAlign: "center",
+    fontSize: 24,
+    letterSpacing: 8,
+  },
+  notice: {
+    color: COLORS.primary,
+    fontSize: 13,
+    textAlign: "center",
+  },
+  resendButton: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  authLink: {
+    color: COLORS.primary,
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  backButton: {
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  mutedText: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
+    marginTop: 12,
+    marginBottom: 16,
+  },
+});

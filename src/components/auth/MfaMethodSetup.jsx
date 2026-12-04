@@ -1,187 +1,548 @@
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
+
+import React, { useEffect, useRef, useState } from "react";
 import {
-  CodeField, CopyKeyButton, INVALID_PHONE, MfaNotice, PhoneField, ResendLine,
-  defaultDialCode, isPlausiblePhone, isTouchDevice, useCooldown,
-} from "@/components/auth/MfaParts";
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { supabase } from "@/api/Client";
 
-const SMS_RESEND_SECONDS = 30;
-const FULL_CODE = "Enter the full 6-digit code";
+const COLORS = {
+  background: "#0D0F12",
+  card: "#17191D",
+  gold: "#D6A75C",
+  white: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#3F3F46",
+  danger: "#F87171",
+  success: "#4ADE80",
+};
 
-// Sets up one method: method is "totp" (authenticator app) or "sms" (text messages).
-// onDone receives the server's result once the code is confirmed; onBack leaves the setup.
-export function MfaMethodSetup({ session, method, onDone, onBack, signInPath }) {
-  const [setup, setSetup] = useState(null);
+export function MfaMethodSetup({
+  method,
+  onDone,
+  onBack,
+}) {
   const [step, setStep] = useState("start");
-  const [countryCode, setCountryCode] = useState(defaultDialCode);
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [factorId, setFactorId] = useState(null);
+  const [secret, setSecret] = useState("");
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [fieldError, setFieldError] = useState(null);
-  const [error, setError] = useState(null);
-  const [resendError, setResendError] = useState(null);
+  const [challengeId, setChallengeId] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [cooldown, setCooldown] = useCooldown();
-  const started = useRef(false);
-  const fullPhone = `${countryCode}${phoneNumber}`;
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
 
-  // Runs a request with the buttons held; a failure goes to onError and the result is null.
-  const run = async (action, onError) => {
+  const started = useRef(false);
+
+  const isTotp = method === "totp";
+  const isSms = method === "sms";
+
+  useEffect(() => {
+    if (!isTotp || started.current) return;
+
+    started.current = true;
+
+    const startTotp = async () => {
+      setBusy(true);
+      setError("");
+
+      try {
+        const { data, error: enrollError } =
+          await supabase.auth.mfa.enroll({
+            factorType: "totp",
+            friendlyName: "AutoRoof authenticator",
+          });
+
+        if (enrollError) throw enrollError;
+
+        setFactorId(data.id);
+        setSecret(data.totp.secret);
+      } catch (err) {
+        setError(
+          err?.message || "Неуспешно създаване на TOTP метод."
+        );
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    startTotp();
+  }, [isTotp]);
+
+  const copySecret = async () => {
+    if (!secret) return;
+
+    await Clipboard.setStringAsync(secret);
+    setCopied(true);
+    setMessage("Секретният ключ е копиран.");
+  };
+
+  const startSms = async () => {
+    const normalizedPhone = phone.trim();
+
+    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setError(
+        "Въведи валиден международен номер, например +359XXXXXXXXX."
+      );
+      return;
+    }
+
     setBusy(true);
+    setError("");
+    setMessage("");
+
     try {
-      return await action();
+      const { data, error: enrollError } =
+        await supabase.auth.mfa.enroll({
+          factorType: "phone",
+          phone: normalizedPhone,
+        });
+
+      if (enrollError) throw enrollError;
+
+      setFactorId(data.id);
+
+      const { data: challengeData, error: challengeError } =
+        await supabase.auth.mfa.challenge({
+          factorId: data.id,
+        });
+
+      if (challengeError) throw challengeError;
+
+      setChallengeId(challengeData.id);
+      setStep("code");
+      setMessage("Кодът за потвърждение беше изпратен.");
     } catch (err) {
-      onError(err);
-      return null;
+      setError(
+        err?.message || "Неуспешно изпращане на SMS код."
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  useEffect(() => {
-    // Each setup call issues a new secret, so start it once.
-    if (method !== "totp" || started.current) return;
-    started.current = true;
-    run(() => session.setupAuthenticator(), setError).then((result) => result && setSetup(result));
-  }, [method, session]);
+  const startTotpVerification = async () => {
+    if (!factorId) return;
 
-  // A number that can't be real never reaches the server. A server rejection that names the phone shows
-  // as the same field error; anything else shows under the field as it is.
-  const sendCode = async () => {
-    setFieldError(null);
-    setError(null);
-    setResendError(null);
-    if (!isPlausiblePhone(fullPhone)) {
-      setFieldError(INVALID_PHONE);
-      return;
-    }
-    const sent = await run(() => session.sendPhoneCode(fullPhone), (err) => {
-      if (err.message?.toLowerCase().includes("phone")) setFieldError(INVALID_PHONE);
-      else setError(err);
-    });
-    if (sent) {
-      setStep("code");
-      setCode("");
-      setCooldown(SMS_RESEND_SECONDS);
-    }
-  };
+    setBusy(true);
+    setError("");
 
-  const resend = async () => {
-    if (cooldown > 0) return;
-    setResendError(null);
     try {
-      await session.sendPhoneCode(fullPhone);
-      setCooldown(SMS_RESEND_SECONDS);
+      const { data, error: challengeError } =
+        await supabase.auth.mfa.challenge({
+          factorId,
+        });
+
+      if (challengeError) throw challengeError;
+
+      setChallengeId(data.id);
+      setStep("code");
     } catch (err) {
-      setResendError(err.message || "Failed to resend");
+      setError(
+        err?.message || "Неуспешно стартиране на проверката."
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
-  // An incomplete code is flagged without a request. A wrong one keeps the digits and says so under them.
-  const confirm = async (value = code) => {
-    if (busy) return;
-    if (value.length !== 6) {
-      setFieldError(FULL_CODE);
+  const verify = async () => {
+    if (!factorId || !challengeId || code.trim().length < 6 || busy) {
       return;
     }
-    setFieldError(null);
-    setError(null);
-    const result = await run(
-      () => (method === "totp" ? session.confirmAuthenticator(value) : session.confirmPhone(value)),
-      (err) => (err.mustSignInAgain ? setError(err) : setFieldError(err.message || "Invalid code")),
-    );
-    if (result) onDone(result);
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const { data, error: verifyError } =
+        await supabase.auth.mfa.verify({
+          factorId,
+          challengeId,
+          code: code.trim(),
+        });
+
+      if (verifyError) throw verifyError;
+
+      if (onDone) {
+        await onDone({
+          factorId,
+          factor: data,
+          method,
+        });
+      }
+    } catch (err) {
+      setError(
+        err?.message || "Невалиден код. Опитай отново."
+      );
+      setCode("");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const backToStart = () => {
-    setStep("start");
-    setCode("");
-    setFieldError(null);
-    setError(null);
-    setResendError(null);
+  const cancelSetup = async () => {
+    if (factorId) {
+      try {
+        await supabase.auth.mfa.unenroll({
+          factorId,
+        });
+      } catch {
+        // Best-effort cleanup of an unfinished factor.
+      }
+    }
+
+    onBack?.();
   };
 
-  const actions = (secondary, onSecondary, primary, onPrimary, disabled = false) => (
-    <div className="grid grid-cols-2 gap-3 pt-2">
-      <Button variant="outline" className="h-11" disabled={busy} onClick={onSecondary}>{secondary}</Button>
-      <Button className="h-11" disabled={busy || disabled} onClick={onPrimary}>
-        {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-        {primary}
-      </Button>
-    </div>
-  );
-
-  if (method === "totp" && step === "start") {
+  if (!isTotp && !isSms) {
     return (
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-center">Set up your authenticator app</h2>
-        <MfaNotice error={error} signInPath={signInPath} />
-        {!setup && !error && <Loader2 className="mx-auto w-6 h-6 animate-spin text-muted-foreground" />}
-        {setup && (isTouchDevice() ? (
-          <div className="space-y-3 text-sm">
-            <ol className="list-decimal pl-5 space-y-1 text-muted-foreground">
-              <li>Copy the key below.</li>
-              <li>In your authenticator app, add an account and paste the key.</li>
-              <li>Come back here and enter the code the app shows.</li>
-            </ol>
-            <code className="block rounded-lg border border-border px-3 py-3 text-center font-mono font-medium tracking-wider break-all">
-              {setup.secret_formatted}
-            </code>
-            <CopyKeyButton text={setup.secret_formatted} wide />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-2 text-sm">
-            <p className="font-medium">Scan the QR code with your authenticator app</p>
-            <img src={setup.qr_code} alt="QR code for authenticator app setup" className="w-36 h-36 rounded-lg border border-border bg-white p-1" />
-            <p className="text-muted-foreground mt-3">Can't scan the code? Enter it manually:</p>
-            <div className="flex flex-wrap items-center justify-center gap-1">
-              <code className="font-mono font-medium tracking-wider break-all">{setup.secret_formatted}</code>
-              <CopyKeyButton text={setup.secret_formatted} />
-            </div>
-          </div>
-        ))}
-        {actions("Cancel", onBack, "Continue", () => setStep("code"), !setup)}
-      </div>
-    );
-  }
-
-  if (method === "sms" && step === "start") {
-    const phoneError = fieldError ?? (error && !error.mustSignInAgain ? error.message : null);
-    return (
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-center">Enter your phone number</h2>
-        <p className="text-sm text-muted-foreground text-center">A verification code will be sent to this number to confirm it's yours.</p>
-        <div className="space-y-1.5">
-          <Label htmlFor="mfa-phone">Phone number</Label>
-          <PhoneField
-            countryCode={countryCode} onCountryCodeChange={setCountryCode}
-            phoneNumber={phoneNumber} onPhoneNumberChange={(value) => { setPhoneNumber(value); setFieldError(null); }}
-            error={phoneError} onSubmit={!busy && phoneNumber.length >= 4 ? sendCode : undefined}
-          />
-        </div>
-        {error?.mustSignInAgain && <MfaNotice error={error} signInPath={signInPath} />}
-        {actions("Cancel", onBack, "Send Code", sendCode, phoneNumber.length < 4)}
-      </div>
+      <View style={styles.container}>
+        <Text style={styles.error}>
+          Неподдържан метод за удостоверяване.
+        </Text>
+        <Pressable onPress={onBack} style={styles.secondaryButton}>
+          <Text style={styles.secondaryText}>Назад</Text>
+        </Pressable>
+      </View>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-center">
-        {method === "totp" ? "Enter a code from your authenticator app" : "Verify your phone number"}
-      </h2>
-      {method === "sms" && <p className="text-sm text-muted-foreground text-center">A 6-digit code sent to {countryCode} {phoneNumber}</p>}
-      <div className="flex flex-col items-center gap-2">
-        <CodeField id="mfa-setup-code" value={code} onChange={(value) => { setCode(value); setFieldError(null); }}
-          onComplete={confirm} hasError={Boolean(fieldError)} />
-        {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
-        {method === "totp"
-          ? <p className="text-xs text-muted-foreground">Codes refresh every 30 seconds.</p>
-          : <ResendLine cooldown={cooldown} onResend={resend} error={resendError} />}
-      </div>
-      <MfaNotice error={error} signInPath={signInPath} />
-      {actions("Back", backToStart, "Verify", () => confirm())}
-    </div>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        {step === "start" && isTotp && (
+          <>
+            <Text style={styles.title}>
+              Настрой Authenticator приложение
+            </Text>
+
+            <Text style={styles.description}>
+              Добави нов акаунт в приложението си за удостоверяване
+              и въведи показания секретен ключ.
+            </Text>
+
+            {busy && (
+              <ActivityIndicator
+                color={COLORS.gold}
+                size="large"
+              />
+            )}
+
+            {!!secret && (
+              <View style={styles.secretCard}>
+                <Text style={styles.label}>Секретен ключ</Text>
+
+                <Text selectable style={styles.secret}>
+                  {secret}
+                </Text>
+
+                <Pressable
+                  onPress={copySecret}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryText}>
+                    {copied ? "Копирано" : "Копирай ключа"}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Text style={styles.helper}>
+              Отвори Google Authenticator, Microsoft Authenticator
+              или друго съвместимо приложение. Добави акаунт чрез
+              въвеждане на ключ и след това се върни тук.
+            </Text>
+
+            {!!message && (
+              <Text style={styles.success}>{message}</Text>
+            )}
+
+            {!!error && (
+              <Text style={styles.error}>{error}</Text>
+            )}
+
+            <Pressable
+              onPress={startTotpVerification}
+              disabled={busy || !factorId}
+              style={[
+                styles.primaryButton,
+                (!factorId || busy) && styles.disabled,
+              ]}
+            >
+              <Text style={styles.primaryText}>
+                Продължи
+              </Text>
+            </Pressable>
+          </>
+        )}
+
+        {step === "start" && isSms && (
+          <>
+            <Text style={styles.title}>
+              Добави телефонен номер
+            </Text>
+
+            <Text style={styles.description}>
+              Ще изпратим SMS код, за да потвърдим, че номерът
+              принадлежи на теб.
+            </Text>
+
+            <Text style={styles.label}>
+              Телефон с международен код
+            </Text>
+
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="+359XXXXXXXXX"
+              placeholderTextColor={COLORS.muted}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              style={styles.input}
+            />
+
+            {!!error && (
+              <Text style={styles.error}>{error}</Text>
+            )}
+
+            <Pressable
+              onPress={startSms}
+              disabled={busy || phone.trim().length < 8}
+              style={[
+                styles.primaryButton,
+                (busy || phone.trim().length < 8) &&
+                  styles.disabled,
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color="#111111" />
+              ) : (
+                <Text style={styles.primaryText}>
+                  Изпрати код
+                </Text>
+              )}
+            </Pressable>
+          </>
+        )}
+
+        {step === "code" && (
+          <>
+            <Text style={styles.title}>
+              Потвърди метода
+            </Text>
+
+            <Text style={styles.description}>
+              {isTotp
+                ? "Въведи текущия 6-цифрен код от Authenticator приложението."
+                : `Въведи кода, изпратен на ${phone}.`}
+            </Text>
+
+            <TextInput
+              value={code}
+              onChangeText={(value) =>
+                setCode(value.replace(/\D/g, "").slice(0, 8))
+              }
+              placeholder="000000"
+              placeholderTextColor={COLORS.muted}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              maxLength={8}
+              style={styles.codeInput}
+            />
+
+            {!!message && (
+              <Text style={styles.success}>{message}</Text>
+            )}
+
+            {!!error && (
+              <Text style={styles.error}>{error}</Text>
+            )}
+
+            <Pressable
+              onPress={verify}
+              disabled={busy || code.trim().length < 6}
+              style={[
+                styles.primaryButton,
+                (busy || code.trim().length < 6) &&
+                  styles.disabled,
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color="#111111" />
+              ) : (
+                <Text style={styles.primaryText}>
+                  Потвърди и активирай
+                </Text>
+              )}
+            </Pressable>
+
+            {isSms && (
+              <Pressable
+                onPress={startSms}
+                disabled={busy}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryText}>
+                  Изпрати нов код
+                </Text>
+              </Pressable>
+            )}
+          </>
+        )}
+
+        <Pressable
+          onPress={cancelSetup}
+          disabled={busy}
+          style={styles.backButton}
+        >
+          <Text style={styles.backText}>Отказ</Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  container: {
+    flexGrow: 1,
+    backgroundColor: COLORS.background,
+    padding: 22,
+    justifyContent: "center",
+  },
+  title: {
+    color: COLORS.white,
+    fontSize: 22,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 14,
+  },
+  description: {
+    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  label: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
+  secretCard: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  secret: {
+    color: COLORS.gold,
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: 1,
+    textAlign: "center",
+    marginVertical: 14,
+  },
+  helper: {
+    color: COLORS.muted,
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  input: {
+    height: 52,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    color: COLORS.white,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    marginBottom: 18,
+  },
+  codeInput: {
+    height: 58,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    color: COLORS.white,
+    fontSize: 24,
+    letterSpacing: 9,
+    textAlign: "center",
+    marginBottom: 18,
+  },
+  primaryButton: {
+    minHeight: 50,
+    backgroundColor: COLORS.gold,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    marginTop: 10,
+  },
+  primaryText: {
+    color: "#111111",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  secondaryButton: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
+  secondaryText: {
+    color: COLORS.gold,
+    fontWeight: "600",
+  },
+  backButton: {
+    alignItems: "center",
+    padding: 16,
+    marginTop: 12,
+  },
+  backText: {
+    color: COLORS.muted,
+    fontSize: 14,
+  },
+  error: {
+    color: COLORS.danger,
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  success: {
+    color: COLORS.success,
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+});

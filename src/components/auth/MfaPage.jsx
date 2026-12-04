@@ -1,126 +1,191 @@
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Loader2, Lock, Mail } from "lucide-react";
-import { GoogleIcon } from "@/components/auth/GoogleIcon";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { router } from "expo-router";
+
+import { supabase } from "@/api/Client";
 import { MfaFlow } from "@/components/auth/MfaFlow";
 import { MfaManage } from "@/components/auth/MfaManage";
-import { MfaHeader, MfaNotice, MfaScreen, useAppInfo } from "@/components/auth/MfaParts";
-import { finishSignIn, resumeMfa, signInToManageMfa, signInWithProvider } from "@/lib/authMfaFlow";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-const PROVIDERS = [
-  { id: "google", flag: "enable_google_login", name: "Google" },
-  { id: "microsoft", flag: "enable_microsoft_login", name: "Microsoft" },
-  { id: "facebook", flag: "enable_facebook_login", name: "Facebook" },
-  { id: "apple", flag: "enable_apple_login", name: "Apple" },
-];
+const COLORS = {
+  background: "#0D0F12",
+  card: "#17191D",
+  gold: "#D6A75C",
+  white: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#3F3F46",
+  danger: "#F87171",
+};
 
-// The /mfa page: finishes a Google, Microsoft, Facebook, Apple or SSO sign-in that needs a second step
-// (?mfa_code=…), and opened directly it is the two-factor authentication settings page.
-export function MfaPage() {
-  const returnTo = safeReturnTo();
-  const [challenge, setChallenge] = useState(null);
-  const [managing, setManaging] = useState(null);
-  const [resuming, setResuming] = useState(true);
-  const [error, setError] = useState(null);
+export function MfaPage({ returnTo = "/" }) {
+  const [loading, setLoading] = useState(true);
+  const [requiresVerification, setRequiresVerification] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    resumeMfa()
-      .then((result) => {
-        // A remembered device signs in straight away; otherwise continue the second step here.
-        if (result?.access_token) return finishSignIn(result.access_token, returnTo);
-        if (result) setChallenge(result);
-        setResuming(false);
-      })
-      .catch((err) => { setError(err); setResuming(false); });
+  const destination = safeReturnTo(returnTo);
+
+  const checkAuthentication = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const {
+        data: sessionData,
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError) throw sessionError;
+
+      if (!sessionData?.session) {
+        router.replace("/login");
+        return;
+      }
+
+      const {
+        data: assuranceData,
+        error: assuranceError,
+      } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+      if (assuranceError) throw assuranceError;
+
+      const needsVerification =
+        assuranceData?.currentLevel === "aal1" &&
+        assuranceData?.nextLevel === "aal2";
+
+      setRequiresVerification(needsVerification);
+    } catch (err) {
+      setError(
+        err?.message ||
+          "Неуспешна проверка на автентикацията."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (resuming) {
+  useEffect(() => {
+    checkAuthentication();
+  }, [checkAuthentication]);
+
+  if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-      </div>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={COLORS.gold} />
+        <Text style={styles.loadingText}>
+          Проверка на защитата на профила...
+        </Text>
+      </View>
     );
   }
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>
+          Възникна проблем
+        </Text>
+
+        <Text style={styles.error}>
+          {error}
+        </Text>
+
+        <Pressable
+          onPress={checkAuthentication}
+          style={styles.primaryButton}
+        >
+          <Text style={styles.primaryButtonText}>
+            Опитай отново
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.replace("/login")}
+          style={styles.backButton}
+        >
+          <Text style={styles.backText}>
+            Към входа
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (requiresVerification) {
+    return (
+      <View style={styles.screen}>
+        <MfaFlow returnTo={destination} />
+      </View>
+    );
+  }
+
   return (
-    <MfaScreen>
-      {managing ? <MfaManage session={managing} returnTo={returnTo} />
-        : challenge ? <MfaFlow challenge={challenge} returnTo={returnTo} onManage={setManaging} />
-        : <ConfirmIdentity returnTo={returnTo} onChallenge={setChallenge} initialError={error} />}
-    </MfaScreen>
+    <View style={styles.screen}>
+      <MfaManage returnTo={destination} />
+    </View>
   );
 }
 
-// Changing two-factor settings starts with a fresh sign-in, then a code from an enrolled method.
-function ConfirmIdentity({ returnTo, onChallenge, initialError }) {
-  const info = useAppInfo();
-  const options = info ? info.auth_config || {} : null;
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState(initialError);
-  const [busy, setBusy] = useState(false);
+export default MfaPage;
 
-  const submit = async (e) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      onChallenge(await signInToManageMfa(email, password));
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
-  };
-
-  const withProvider = (provider) => signInWithProvider(provider, returnTo, { manage: true }).catch(setError);
-  const providers = options ? PROVIDERS.filter((provider) => options[provider.flag] ?? provider.id === "google") : [];
-
-  return (
-    <>
-      <MfaHeader title={info && `Welcome to ${info.name || "the app"}`} description="Sign in to continue" />
-      <MfaNotice error={error} />
-      {!options && !error && <Loader2 className="mx-auto w-6 h-6 animate-spin text-muted-foreground" />}
-      {options && (
-        <div className="space-y-4">
-          {providers.map((provider) => (
-            <Button key={provider.id} variant="outline" className="w-full h-12 text-sm font-medium" onClick={() => withProvider(provider.id)}>
-              {provider.id === "google" && <GoogleIcon className="w-5 h-5 mr-2" />}
-              Continue with {provider.name}
-            </Button>
-          ))}
-          {(options.enable_sso_login || options.use_workspace_sso) && (
-            <Button variant="outline" className="w-full h-12 text-sm font-medium" onClick={() => withProvider("sso")}>
-              Continue with SSO
-            </Button>
-          )}
-          {options.enable_username_password && (
-            <form onSubmit={submit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="mfa-email">Email</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-                  <Input id="mfa-email" type="email" autoComplete="email" placeholder="you@example.com" value={email}
-                    onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="mfa-password">Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-                  <Input id="mfa-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password}
-                    onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12" required />
-                </div>
-              </div>
-              <Button type="submit" className="w-full h-12 font-medium" disabled={busy}>
-                {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Continue
-              </Button>
-            </form>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  center: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  loadingText: {
+    color: COLORS.muted,
+    fontSize: 14,
+    marginTop: 14,
+    textAlign: "center",
+  },
+  title: {
+    color: COLORS.white,
+    fontSize: 22,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 14,
+  },
+  error: {
+    color: COLORS.danger,
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 21,
+    marginBottom: 20,
+  },
+  primaryButton: {
+    minHeight: 48,
+    backgroundColor: COLORS.gold,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    width: "100%",
+  },
+  primaryButtonText: {
+    color: "#111111",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  backButton: {
+    padding: 16,
+    marginTop: 8,
+  },
+  backText: {
+    color: COLORS.muted,
+    fontSize: 14,
+  },
+});

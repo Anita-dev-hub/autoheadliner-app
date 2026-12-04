@@ -1,83 +1,285 @@
-import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Lock } from "lucide-react";
-import { useState } from "react";
-import { supabase } from "@/api/Client";
-import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthError, SubmitButton } from "@/components/auth/parts";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
-// /reset-password: имейлът за възстановяване води тук с ?token=.
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { AlertTriangle, Lock } from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
+import { AuthLayout } from "@/components/auth/AuthLayout";
+import {
+  AuthError,
+  AuthLink,
+  SubmitButton,
+} from "@/components/auth/parts";
+
+const COLORS = {
+  primary: "#D6A75C",
+  background: "#22252B",
+  text: "#FFFFFF",
+  muted: "#A1A1AA",
+  border: "#3F3F46",
+  danger: "#F87171",
+};
+
 export function ResetPasswordPage() {
-  const token = new URLSearchParams(window.location.search).get("token");
+  const router = useRouter();
+
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [hasRecoverySession, setHasRecoverySession] = useState(false);
 
-  async function submit(e) {
-    e.preventDefault();
+  useEffect(() => {
+    let mounted = true;
+
+    async function checkSession() {
+      try {
+        const { data, error: sessionError } =
+          await supabase.auth.getSession();
+
+        if (sessionError) {
+          throw sessionError;
+        }
+
+        if (mounted) {
+          setHasRecoverySession(Boolean(data.session));
+        }
+      } catch {
+        if (mounted) {
+          setHasRecoverySession(false);
+        }
+      } finally {
+        if (mounted) {
+          setChecking(false);
+        }
+      }
+    }
+
+    checkSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+
+      if (event === "PASSWORD_RECOVERY" && session) {
+        setHasRecoverySession(true);
+        setError("");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function submit() {
     setError("");
+
     if (password.length < 8 || !/\d/.test(password)) {
-      setError("Паролата трябва да е поне 8 символа и да съдържа поне една цифра.");
+      setError(
+        "Паролата трябва да е поне 8 символа и да съдържа поне една цифра."
+      );
       return;
     }
+
     if (password !== confirm) {
       setError("Паролите не съвпадат.");
       return;
     }
+
+    if (!hasRecoverySession) {
+      setError(
+        "Линкът за възстановяване е невалиден или е изтекъл. Заявете нов."
+      );
+      return;
+    }
+
     setBusy(true);
+
     try {
-      await supabase.auth.resetPassword({ resetToken: token, newPassword: password });
-      window.location.href = "/login";
+      const { error: updateError } =
+        await supabase.auth.updateUser({
+          password,
+        });
+
+      if (updateError) {
+        throw updateError;
+      }
+
+      const { error: signOutError } =
+        await supabase.auth.signOut();
+
+      if (signOutError) {
+        throw signOutError;
+      }
+
+      router.replace("/login");
     } catch (err) {
-      setError(err.message || "Паролата не беше сменена.");
+      setError(
+        err?.message || "Паролата не беше сменена."
+      );
+    } finally {
       setBusy(false);
     }
   }
 
-  if (!token) {
+  if (checking) {
+    return (
+      <AuthLayout
+        icon={Lock}
+        title="Нова парола"
+        subtitle="Проверяваме линка за възстановяване"
+      >
+        <View style={styles.loading}>
+          <ActivityIndicator
+            size="large"
+            color={COLORS.primary}
+          />
+        </View>
+      </AuthLayout>
+    );
+  }
+
+  if (!hasRecoverySession) {
     return (
       <AuthLayout
         icon={AlertTriangle}
         title="Невалиден линк"
         subtitle="Линкът за смяна на парола липсва или е изтекъл"
-        footer={
-          <Link to="/forgot-password" className="font-medium text-primary hover:underline">
-            Заяви нов линк
-          </Link>
-        }
       >
-        <p className="text-center text-sm text-foreground">
-          Линкът, който използвате, е непълен. Заявете нов имейл за смяна на паролата.
-        </p>
+        <View style={styles.container}>
+          <Text style={styles.description}>
+            Линкът за възстановяване не е активен. Заявете нов имейл
+            за смяна на паролата.
+          </Text>
+
+          <AuthLink to="/forgot-password">
+            Заяви нов линк
+          </AuthLink>
+        </View>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout icon={Lock} title="Нова парола" subtitle="Въведете новата си парола">
-      <AuthError>{error}</AuthError>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="reset-password">Нова парола</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="reset-password" type="password" autoComplete="new-password" autoFocus placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
-          </div>
-          <p className="text-xs text-muted-foreground">Минимум 8 символа и поне една цифра.</p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="reset-confirm">Повторете паролата</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="reset-confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 pl-10" required />
-          </div>
-        </div>
-        <SubmitButton busy={busy} busyLabel="Запазване…">
+    <AuthLayout
+      icon={Lock}
+      title="Нова парола"
+      subtitle="Въведете новата си парола"
+    >
+      <View style={styles.container}>
+        <AuthError>{error}</AuthError>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>Нова парола</Text>
+
+          <View style={styles.inputWrapper}>
+            <Lock size={18} color={COLORS.muted} />
+
+            <TextInput
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Нова парола"
+              placeholderTextColor={COLORS.muted}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              editable={!busy}
+            />
+          </View>
+
+          <Text style={styles.helper}>
+            Минимум 8 символа и поне една цифра.
+          </Text>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>Повторете паролата</Text>
+
+          <View style={styles.inputWrapper}>
+            <Lock size={18} color={COLORS.muted} />
+
+            <TextInput
+              style={styles.input}
+              value={confirm}
+              onChangeText={setConfirm}
+              placeholder="Повторете паролата"
+              placeholderTextColor={COLORS.muted}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              editable={!busy}
+            />
+          </View>
+        </View>
+
+        <SubmitButton
+          busy={busy}
+          busyLabel="Запазване..."
+          disabled={busy}
+          onPress={submit}
+        >
           Запази паролата
         </SubmitButton>
-      </form>
+      </View>
     </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    width: "100%",
+    gap: 18,
+  },
+  loading: {
+    paddingVertical: 30,
+    alignItems: "center",
+  },
+  description: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: "center",
+  },
+  field: {
+    gap: 8,
+  },
+  label: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  inputWrapper: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  input: {
+    flex: 1,
+    minHeight: 46,
+    color: COLORS.text,
+    fontSize: 15,
+    paddingVertical: 8,
+  },
+  helper: {
+    color: COLORS.muted,
+    fontSize: 12,
+  },
+});
