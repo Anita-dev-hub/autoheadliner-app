@@ -1,0 +1,123 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 11% 10%;
+    --foreground: 40 25% 96%;
+    --card: 220 11% 16%;
+    --card-foreground: 40 25% 95%;
+    --popover: 220 11% 16%;
+    --popover-foreground: 40 25% 95%;
+    --primary: 37 33% 60%;
+    --primary-foreground: 220 12% 9%;
+    --secondary: 220 10% 20%;
+    --secondary-foreground: 40 20% 92%;
+    --muted: 220 10% 19%;
+    --muted-foreground: 40 7% 62%;
+    --accent: 36 40% 83%;
+    --accent-foreground: 220 12% 9%;
+    --destructive: 0 62% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 9% 22%;
+    --input: 220 9% 24%;
+    --ring: 37 33% 60%;
+    --radius: 1.1rem;
+    --chart-1: 37 33% 60%;
+    --chart-2: 36 40% 83%;
+    --chart-3: 200 20% 50%;
+    --chart-4: 160 30% 45%;
+    --chart-5: 0 40% 55%;
+    --font-heading: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Cormorant Garamond", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sidebar-background: 220 11% 13%;
+    --sidebar-foreground: 40 20% 92%;
+    --sidebar-primary: 37 33% 60%;
+    --sidebar-primary-foreground: 220 12% 9%;
+    --sidebar-accent: 220 10% 20%;
+    --sidebar-accent-foreground: 40 20% 92%;
+    --sidebar-border: 220 9% 22%;
+    --sidebar-ring: 37 33% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    background-color: #17191d;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior-y: contain;
+  }
+
+  ::selection {
+    background-color: #c5a46d;
+    color: #17191d;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .hairline {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .gold-text {
+    background: linear-gradient(100deg, #e5d7c2 0%, #c5a46d 45%, #8f7442 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .fade-up {
+    animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .tap {
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease,
+      background-color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .tap:active {
+    transform: scale(0.975);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
