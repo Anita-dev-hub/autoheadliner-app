@@ -1,6 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
-import { getAppParams } from "@/lib/app-params";
+import { supabase } from "../lib/supabase";
 
-const { appId, token, functionsVersion, appBaseUrl } = getAppParams();
+export { supabase };
 
-export const supabase = createClient({ appId, token: token ?? undefined, functionsVersion, serverUrl: "", appBaseUrl });
+export default supabase;

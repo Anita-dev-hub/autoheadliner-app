@@ -79,14 +79,14 @@ export function RegisterPage() {
     setError("");
     setBusy(true);
     try {
-      const result = await base44.auth.verifyOtp({ email, otpCode });
+      const result = await supabase.auth.verifyOtp({ email, otpCode });
       if (result?.mfa_required) {
         setMfaChallenge(result);
         return;
       }
-      if (result?.access_token) base44.auth.setToken(result.access_token);
+      if (result?.access_token) supabase.auth.setToken(result.access_token);
       try {
-        await base44.auth.updateMe({ full_name: fullName, phone });
+        await supabase.auth.updateMe({ full_name: fullName, phone });
       } catch {
         // Името и телефонът могат да се добавят и по-късно от профила.
       }
@@ -101,7 +101,7 @@ export function RegisterPage() {
   async function resend() {
     setError("");
     try {
-      await base44.auth.resendOtp(email);
+      await supabase.auth.resendOtp(email);
       toast("Кодът е изпратен", { description: "Проверете имейла си за новия код." });
     } catch (err) {
       if (isAlreadyVerified(err)) setStep("already_verified");

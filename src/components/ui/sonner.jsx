@@ -2,6 +2,8 @@
 import { useTheme } from "next-themes"
 import { Toaster as Sonner } from "sonner"
 
+import Toast from "react-native-toast-message";
+
 const Toaster = ({
   ...props
 }) => {

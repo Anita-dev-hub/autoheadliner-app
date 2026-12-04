@@ -168,30 +168,38 @@ export async function getRequest(id) {
   return data;
 }
 
-export async function createRequest(data) {
-  const { data: result, error } = await supabase
+export async function createRequest(requestData) {
+  if (!requestData || typeof requestData !== "object") {
+    throw new Error("Невалидни данни за заявката.");
+  }
+  
+  const { data, error } = await supabase
     .from("service_requests")
-    .insert(data)
+    .insert(requestData)
     .select()
     .single();
 
   handleError(error);
-  return result;
+  return data;
 }
 
-export async function updateRequest(id, data) {
-  const { data: result, error } = await supabase
+export async function updateRequest(id, requestData) {
+  validateId(id);
+
+  const { data, error } = await supabase
     .from("service_requests")
-    .update(data)
+    .update(requestData)
     .eq("id", id)
     .select()
     .single();
 
   handleError(error);
-  return result;
+  return data;
 }
 
 export async function deleteRequest(id) {
+  validateId(id);
+
   const { error } = await supabase
     .from("service_requests")
     .delete()
