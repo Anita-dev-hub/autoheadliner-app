@@ -1,53 +1,214 @@
-import * as React from "react"
-import { OTPInput, OTPInputContext } from "input-otp"
-import { Minus } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import React, {
+  createContext,
+  useContext,
+  useMemo,
+} from "react";
 
-const InputOTP = React.forwardRef(({ className, containerClassName, ...props }, ref) => (
-  <OTPInput
-    ref={ref}
-    containerClassName={cn("flex items-center gap-2 has-[:disabled]:opacity-50", containerClassName)}
-    className={cn("disabled:cursor-not-allowed", className)}
-    {...props} />
-))
-InputOTP.displayName = "InputOTP"
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-const InputOTPGroup = React.forwardRef(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("flex items-center", className)} {...props} />
-))
-InputOTPGroup.displayName = "InputOTPGroup"
+import { Minus } from "lucide-react-native";
 
-const InputOTPSlot = React.forwardRef(({ index, className, ...props }, ref) => {
-  const inputOTPContext = React.useContext(OTPInputContext)
-  const { char, hasFakeCaret, isActive } = inputOTPContext.slots[index]
+const OTPContext = createContext(null);
 
-  return (
-    (<div
+const InputOTP = React.forwardRef(
+  (
+    {
+      value = "",
+      onChange,
+      maxLength = 6,
+      disabled = false,
+      autoFocus = false,
+      keyboardType = "number-pad",
+      secure = false,
+      containerClassName,
+      className,
+      style,
+      ...props
+    },
+    ref
+  ) => {
+    const normalizedValue = String(value).slice(0, maxLength);
+
+    const slots = useMemo(
+      () =>
+        Array.from({ length: maxLength }, (_, index) => ({
+          char: normalizedValue[index] || "",
+          isActive: index === normalizedValue.length,
+        })),
+      [normalizedValue, maxLength]
+    );
+
+    const contextValue = {
+      slots,
+      maxLength,
+      disabled,
+      secure,
+    };
+
+    return (
+      <OTPContext.Provider value={contextValue}>
+        <View
+          style={[styles.container, style]}
+        >
+          <TextInput
+            ref={ref}
+            value={normalizedValue}
+            onChangeText={(text) =>
+              onChange?.(text.replace(/\s/g, "").slice(0, maxLength))
+            }
+            maxLength={maxLength}
+            editable={!disabled}
+            autoFocus={autoFocus}
+            keyboardType={keyboardType}
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            caretHidden
+            selectionColor="transparent"
+            style={styles.hiddenInput}
+            {...props}
+          />
+          <View style={styles.slotsContainer}>
+            {slots.map((slot, index) => (
+              <InputOTPSlot
+                key={index}
+                index={index}
+                onPress={() => {}}
+              />
+            ))}
+          </View>
+        </View>
+      </OTPContext.Provider>
+    );
+  }
+);
+
+InputOTP.displayName = "InputOTP";
+
+const InputOTPGroup = React.forwardRef(
+  ({ children, style }, ref) => (
+    <View ref={ref} style={[styles.group, style]}>
+      {children}
+    </View>
+  )
+);
+
+InputOTPGroup.displayName = "InputOTPGroup";
+
+const InputOTPSlot = React.forwardRef(
+  ({ index, style }, ref) => {
+    const context = useContext(OTPContext);
+
+    if (!context) {
+      throw new Error("InputOTPSlot must be inside InputOTP.");
+    }
+
+    const slot = context.slots[index];
+
+    if (!slot) return null;
+
+    return (
+      <View
+        ref={ref}
+        style={[
+          styles.slot,
+          slot.isActive && styles.activeSlot,
+          context.disabled && styles.disabledSlot,
+          style,
+        ]}
+      >
+        <Text style={styles.slotText}>
+          {context.secure && slot.char ? "•" : slot.char}
+        </Text>
+        {slot.isActive && !context.disabled ? (
+          <View style={styles.caret} />
+        ) : null}
+      </View>
+    );
+  }
+);
+
+InputOTPSlot.displayName = "InputOTPSlot";
+
+const InputOTPSeparator = React.forwardRef(
+  ({ style }, ref) => (
+    <View
       ref={ref}
-      className={cn(
-        "relative flex h-9 w-9 items-center justify-center border-y border-r border-input text-sm shadow-sm transition-all first:rounded-l-md first:border-l last:rounded-r-md",
-        isActive && "z-10 ring-1 ring-ring",
-        className
-      )}
-      {...props}>
-      {char}
-      {hasFakeCaret && (
-        <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="h-4 w-px animate-caret-blink bg-foreground duration-1000" />
-        </div>
-      )}
-    </div>)
-  );
-})
-InputOTPSlot.displayName = "InputOTPSlot"
+      style={[styles.separator, style]}
+    >
+      <Minus size={16} color="#9297A1" />
+    </View>
+  )
+);
 
-const InputOTPSeparator = React.forwardRef(({ ...props }, ref) => (
-  <div ref={ref} role="separator" {...props}>
-    <Minus />
-  </div>
-))
-InputOTPSeparator.displayName = "InputOTPSeparator"
+InputOTPSeparator.displayName = "InputOTPSeparator";
 
-export { InputOTP, InputOTPGroup, InputOTPSlot, InputOTPSeparator }
+const styles = StyleSheet.create({
+  container: {
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hiddenInput: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    opacity: 0,
+  },
+  slotsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  group: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  slot: {
+    width: 40,
+    height: 44,
+    borderWidth: 1,
+    borderColor: "#454951",
+    borderRadius: 7,
+    backgroundColor: "#202329",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeSlot: {
+    borderColor: "#D6A75C",
+    borderWidth: 2,
+  },
+  disabledSlot: {
+    opacity: 0.5,
+  },
+  slotText: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  caret: {
+    position: "absolute",
+    width: 1,
+    height: 20,
+    backgroundColor: "#D6A75C",
+  },
+  separator: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+});
+
+export {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+  InputOTPSeparator,
+};

@@ -1,73 +1,227 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList, Plus } from "lucide-react";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { ClipboardList, Plus } from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import PullToRefresh from "@/components/PullToRefresh";
 import RequestCard from "@/components/RequestCard";
 import EmptyState from "@/components/EmptyState";
 import CustomButton from "@/components/CustomButton";
-import { CardSkeleton } from "@/components/LoadingIndicator";
-import useAsync from "@/hooks/useAsync";
-import { listMyRequests } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 
-export const Route = createFileRoute("/_authed/requests/")({
-  component: RequestsPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.5)",
+  gold: "#D6A75C",
+  danger: "#E0A1A1",
+};
 
-function RequestsPage() {
+export default function RequestsPage() {
   const { user } = useAuth();
-  const { data, loading, error, refresh } = useAsync(() => (user?.id ? listMyRequests(user.id) : []));
+  const router = useRouter();
+
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadRequests = useCallback(async (isRefresh = false) => {
+    if (!user?.id) {
+      setRequests([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    setError("");
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from("service_requests")
+        .select("*")
+        .eq("created_by_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (queryError) throw queryError;
+
+      setRequests(data || []);
+    } catch (err) {
+      setError(err?.message || "Заявките не могат да бъдат заредени.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadRequests();
+  }, [loadRequests]);
+
+  const openNewRequest = () => {
+    router.push("/requests/new");
+  };
 
   return (
-    <div>
+    <View style={styles.container}>
       <PageHeader
         title="Моите заявки"
         subtitle="История и статус"
         action={
-          <Link
-            to="/requests/new"
-            className="tap flex h-9 items-center gap-1 rounded-full bg-gold px-3.5 text-[11.5px] font-semibold text-charcoal"
+          <Pressable
+            onPress={openNewRequest}
+            style={styles.addButton}
+            accessibilityRole="button"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Нова
-          </Link>
+            <Plus size={15} color="#17130D" />
+            <Text style={styles.addButtonText}>Нова</Text>
+          </Pressable>
         }
       />
 
-      <PullToRefresh onRefresh={refresh}>
-        {loading ? (
-          <div className="pt-4">
-            <CardSkeleton count={3} />
-          </div>
-        ) : error ? (
-          <div className="px-5 pt-6">
-            <EmptyState
-              title="Заявките не могат да се заредят"
-              description={error}
-              action={<CustomButton onClick={refresh}>Опитай отново</CustomButton>}
+      {loading ? (
+        <ScrollView
+          contentContainerStyle={styles.loadingContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {[0, 1, 2].map((item) => (
+            <View key={item} style={styles.skeletonCard}>
+              <View style={styles.skeletonLine} />
+              <View style={styles.skeletonShortLine} />
+            </View>
+          ))}
+        </ScrollView>
+      ) : error ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadRequests(true)}
+              tintColor={COLORS.gold}
             />
-          </div>
-        ) : !data?.length ? (
-          <div className="pt-6">
-            <EmptyState
-              icon={ClipboardList}
-              title="Още нямате заявки"
-              description="Изпратете запитване със снимка на тавана и ще получите оферта и срок."
-              action={
-                <Link to="/requests/new">
-                  <CustomButton>Създай заявка</CustomButton>
-                </Link>
-              }
+          }
+        >
+          <EmptyState
+            title="Заявките не могат да се заредят"
+            description={error}
+            action={
+              <CustomButton onPress={() => loadRequests()}>
+                Опитай отново
+              </CustomButton>
+            }
+          />
+        </ScrollView>
+      ) : requests.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadRequests(true)}
+              tintColor={COLORS.gold}
             />
-          </div>
-        ) : (
-          <div className="space-y-2.5 px-5 pt-4">
-            {data.map((request) => (
-              <RequestCard key={request.id} request={request} />
-            ))}
-          </div>
-        )}
-      </PullToRefresh>
-    </div>
+          }
+        >
+          <EmptyState
+            icon={ClipboardList}
+            title="Още нямате заявки"
+            description="Изпратете запитване със снимка на тавана и ще получите оферта и срок."
+            action={
+              <CustomButton onPress={openNewRequest}>
+                Създай заявка
+              </CustomButton>
+            }
+          />
+        </ScrollView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadRequests(true)}
+              tintColor={COLORS.gold}
+            />
+          }
+        >
+          {requests.map((request) => (
+            <RequestCard key={request.id} request={request} />
+          ))}
+        </ScrollView>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
+    gap: 10,
+  },
+  loadingContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 12,
+  },
+  skeletonCard: {
+    minHeight: 100,
+    padding: 18,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    gap: 14,
+  },
+  skeletonLine: {
+    width: "65%",
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  skeletonShortLine: {
+    width: "40%",
+    height: 10,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  emptyContent: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 40,
+  },
+  addButton: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: COLORS.gold,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  addButtonText: {
+    color: "#17130D",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+});

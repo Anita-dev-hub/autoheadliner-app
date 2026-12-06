@@ -1,70 +1,257 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo } from "react";
-import { supabase } from "@/api/Client";
-import { currentUrl } from "@/lib/authReturnTo";
 
-/**
- * The visitor, resolved once per page load and cached in the router's QueryClient:
- * the login gate (src/components/auth/AuthGate.jsx) reads it with
- * `context.queryClient.ensureQueryData(authQuery)`, components with `useAuth()`.
- * Resolves to `{ user, error }`: an anonymous visitor (no token, or a 401/403) is `{ user: null, error: null }`.
- * Anything else, an outage (429, 503) or a request that never got an answer, rejects instead,
- * so it is never cached as "signed out" and the next read asks again.
- */
-export const authQuery = queryOptions({
-  queryKey: ["auth", "me"],
-  queryFn: async () => {
-    // No token means no session; /me could only answer 401.
-    if (!supabase.auth.hasToken()) return { user: null, error: null };
-    try {
-      return { user: await supabase.auth.me(), error: null };
-    } catch (err) {
-      if (err?.data?.extra_data?.reason === "user_not_registered") {
-        return { user: null, error: { type: "user_not_registered", message: "Not registered" } };
-      }
-      if (err?.status === 401 || err?.status === 403) return { user: null, error: null };
-      throw err;
-    }
-  },
-  staleTime: Infinity,
-  retry: false,
-});
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import { usePathname, useRouter } from "expo-router";
+import { supabase } from "@/api/Client";
 
 const AuthContext = createContext(null);
 
-/**
- * Client-side session state. The server renders every page anonymously and the
- * query only runs in the browser after hydration, so the first client render
- * matches the server markup. Gate user-specific UI on `isLoadingAuth`.
- */
 export function AuthProvider({ children }) {
-  const queryClient = useQueryClient();
-  const { data, error, isPending } = useQuery(authQuery);
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [user, setUser] = useState(null);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [authError, setAuthError] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    let authEventVersion = 0;
+
+    const loadUserWithProfile = async (authUser) => {
+      if (!authUser) return null;
+
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      return {
+        ...profile,
+        ...authUser,
+        role: profile?.role ?? null,
+        full_name: profile?.full_name ?? authUser.user_metadata?.full_name ?? "",
+        phone: profile?.phone ?? "",
+        avatar_url: profile?.avatar_url ?? null,
+      };
+    };
+
+    const loadInitialSession = async () => {
+      const currentVersion = authEventVersion;
+
+      try {
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        if (!session) {
+          if (mounted && currentVersion === authEventVersion) {
+            setUser(null);
+            setAuthError(null);
+          }
+          return;
+        }
+
+        const {
+          data: { user: authUser },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        const profileUser = await loadUserWithProfile(authUser);
+
+        if (mounted && currentVersion === authEventVersion) {
+          setUser(profileUser);
+          setAuthError(null);
+        }
+      } catch (error) {
+        if (mounted && currentVersion === authEventVersion) {
+          setUser(null);
+          setAuthError({
+            type: "unknown",
+            message:
+              error?.message ||
+              "Възникна грешка при проверка на потребителя.",
+          });
+        }
+      } finally {
+        if (mounted && currentVersion === authEventVersion) {
+          setIsLoadingAuth(false);
+        }
+      }
+    };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventVersion += 1;
+      const currentVersion = authEventVersion;
+
+      setAuthError(null);
+
+      if (!session?.user) {
+        setUser(null);
+        setIsLoadingAuth(false);
+        return;
+      }
+
+      setUser(session.user);
+
+      // Зареждаме профила извън callback-а на Supabase Auth.
+      Promise.resolve().then(async () => {
+        try {
+          const profileUser = await loadUserWithProfile(session.user);
+
+          if (mounted && currentVersion === authEventVersion) {
+            setUser(profileUser);
+            setAuthError(null);
+          }
+        } catch (error) {
+          if (mounted && currentVersion === authEventVersion) {
+            setAuthError({
+              type: "profile",
+              message:
+                error?.message ||
+                "Неуспешно зареждане на потребителския профил.",
+            });
+          }
+        } finally {
+          if (mounted && currentVersion === authEventVersion) {
+            setIsLoadingAuth(false);
+          }
+        }
+      });
+    });
+
+    loadInitialSession();
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setIsLoadingAuth(true);
+    setAuthError(null);
+
+    try {
+      const {
+        data: { user: authUser },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (error) throw error;
+
+      if (!authUser) {
+        setUser(null);
+        return null;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      if (profileError) throw profileError;
+
+      const profileUser = {
+        ...profile,
+        ...authUser,
+        role: profile?.role ?? null,
+        full_name:
+          profile?.full_name ??
+          authUser.user_metadata?.full_name ??
+          "",
+        phone: profile?.phone ?? "",
+        avatar_url: profile?.avatar_url ?? null,
+      };
+
+      setUser(profileUser);
+      return profileUser;
+    } catch (error) {
+      setAuthError({
+        type: "unknown",
+        message:
+          error?.message ||
+          "Неуспешна проверка на потребителя.",
+      });
+
+      throw error;
+    } finally {
+      setIsLoadingAuth(false);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) throw error;
+
+    setUser(null);
+    setAuthError(null);
+    router.replace("/login");
+  }, [router]);
+
+  const navigateToLogin = useCallback(() => {
+    router.replace({
+      pathname: "/login",
+      params: {
+        returnTo: pathname || "/",
+      },
+    });
+  }, [router, pathname]);
 
   const value = useMemo(
     () => ({
-      user: data?.user ?? null,
-      isAuthenticated: !!data?.user,
-      isLoadingAuth: isPending,
-      authError: data?.error ?? (error ? { type: "unknown", message: error.message ?? "Failed to load session" } : null),
-      refresh: () => queryClient.fetchQuery({ ...authQuery, staleTime: 0 }),
-      logout: () => {
-        queryClient.setQueryData(authQuery.queryKey, { user: null, error: null });
-        supabase.auth.logout(window.location.origin);
-      },
-      // Full-page sign-in: /login with the current page as the way back. A hard
-      // navigation on purpose — on an app served behind the platform login the
-      // platform answers /login itself; an app with its own auth pages serves its /login route.
-      navigateToLogin: () => supabase.auth.redirectToLogin(currentUrl()),
+      user,
+      isAuthenticated: Boolean(user),
+      isLoadingAuth,
+      authError,
+      refresh,
+      logout,
+      navigateToLogin,
     }),
-    [data, error, isPending, queryClient],
+    [
+      user,
+      isLoadingAuth,
+      authError,
+      refresh,
+      logout,
+      navigateToLogin,
+    ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within <AuthProvider>");
-  return ctx;
+  const context = useContext(AuthContext);
+
+  if (!context) {
+    throw new Error(
+      "useAuth must be used within <AuthProvider>"
+    );
+  }
+
+  return context;
 }

@@ -1,54 +1,128 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, Wrench, Images, ClipboardList, User } from "lucide-react";
-import { cn } from "@/lib/utils";
+
+import React from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+} from "react-native";
+import { usePathname, useRouter } from "expo-router";
+import {
+  Home,
+  Wrench,
+  Images,
+  ClipboardList,
+  User,
+} from "lucide-react-native";
 
 const TABS = [
-  { to: "/", label: "Начало", icon: Home },
-  { to: "/services", label: "Услуги", icon: Wrench },
-  { to: "/portfolio", label: "Проекти", icon: Images },
-  { to: "/requests", label: "Заявки", icon: ClipboardList },
-  { to: "/profile", label: "Профил", icon: User },
+  { to: "/", label: "Начало", Icon: Home },
+  { to: "/services", label: "Услуги", Icon: Wrench },
+  { to: "/portfolio", label: "Проекти", Icon: Images },
+  { to: "/requests", label: "Заявки", Icon: ClipboardList },
+  { to: "/profile", label: "Профил", Icon: User },
 ];
 
 export default function BottomNav() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const pathname = usePathname();
+  const router = useRouter();
 
   return (
-    <nav className="fixed bottom-0 left-1/2 z-40 w-full max-w-[440px] -translate-x-1/2 border-t border-white/10 bg-[#1b1e23]/95 backdrop-blur-xl">
-      <div className="flex items-stretch justify-around px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        {TABS.map(({ to, label, icon: Icon }) => {
-          const active = to === "/" ? pathname === "/" : pathname.startsWith(to);
+    <View style={styles.container}>
+      <View style={styles.tabs}>
+        {TABS.map(({ to, label, Icon }) => {
+          const active =
+            to === "/"
+              ? pathname === "/"
+              : pathname === to || pathname.startsWith(`${to}/`);
+
           return (
-            <Link
+            <Pressable
               key={to}
-              to={to}
-              className="tap relative flex flex-1 flex-col items-center gap-1 rounded-xl py-2"
+              onPress={() => router.push(to)}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: active }}
+              style={styles.tab}
             >
-              <span
-                className={cn(
-                  "absolute -top-[7px] h-[2px] w-8 rounded-full transition-all duration-300",
-                  active ? "bg-gold opacity-100" : "opacity-0"
-                )}
+              <View
+                style={[
+                  styles.indicator,
+                  active && styles.activeIndicator,
+                ]}
               />
+
               <Icon
-                className={cn(
-                  "h-[21px] w-[21px] transition-colors duration-200",
-                  active ? "text-gold" : "text-white/45"
-                )}
+                size={21}
+                color={active ? "#D6A75C" : "rgba(255,255,255,0.45)"}
                 strokeWidth={active ? 1.9 : 1.6}
               />
-              <span
-                className={cn(
-                  "text-[10px] font-medium tracking-wide transition-colors duration-200",
-                  active ? "text-beige" : "text-white/40"
-                )}
+
+              <Text
+                style={[
+                  styles.label,
+                  active ? styles.activeLabel : styles.inactiveLabel,
+                ]}
               >
                 {label}
-              </span>
-            </Link>
+              </Text>
+            </Pressable>
           );
         })}
-      </div>
-    </nav>
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    backgroundColor: "rgba(27,30,35,0.97)",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.1)",
+    elevation: 12,
+  },
+  tabs: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    justifyContent: "space-around",
+    paddingHorizontal: 4,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 58,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    borderRadius: 12,
+    paddingVertical: 7,
+  },
+  indicator: {
+    position: "absolute",
+    top: -7,
+    width: 32,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: "transparent",
+  },
+  activeIndicator: {
+    backgroundColor: "#D6A75C",
+  },
+  label: {
+    fontSize: 10,
+    fontWeight: "500",
+    letterSpacing: 0.4,
+  },
+  activeLabel: {
+    color: "#E8DCC8",
+  },
+  inactiveLabel: {
+    color: "rgba(255,255,255,0.4)",
+  },
+});

@@ -1,40 +1,52 @@
-import * as React from "react"
-import { useSize } from "../../hooks/use-size"
-import { cn } from "../../lib/utils"
-import { DEFAULT_TRANSFORM_WIDTH, getImagePreviewClassName } from "./image-helpers"
 
-export function useResponsiveImage({ parsed, fittingType, focalPoint, quality, className, onLoad, onSourceChange }, parentRef) {
-  const wrapperRef = React.useRef(null)
-  const imgRef = React.useRef(null)
-  const size = useSize(wrapperRef)
-  const [loaded, setLoaded] = React.useState(false)
+import React, { useEffect, useState } from "react";
 
-  React.useImperativeHandle(parentRef, () => imgRef.current)
-  React.useEffect(() => setLoaded(false), [parsed.baseUrl])
-  React.useEffect(() => {
-    const wrapper = wrapperRef.current
-    const replace = (event) => onSourceChange(
-      event.detail.src, getImagePreviewClassName(className, wrapper.className, cn("inline-block relative", className))
-    )
-    wrapper.addEventListener("base44:image-replace", replace)
-    return () => wrapper.removeEventListener("base44:image-replace", replace)
-  }, [className, onSourceChange])
-
-  const crop = fittingType !== "fit"
-  // Wait for useSize's pre-paint measurement before requesting a transform.
-  const options = size && {
-    width: size.width || DEFAULT_TRANSFORM_WIDTH,
-    height: size.height || undefined,
-    crop,
-    focalPoint: crop ? focalPoint : undefined,
+export function useResponsiveImage(
+  {
+    parsed,
+    fittingType = "cover",
+    focalPoint,
     quality,
-  }
+    className,
+    onLoad,
+    onSourceChange,
+  } = {},
+  parentRef
+) {
+  const [loaded, setLoaded] = useState(false);
+
+  const sourceUri =
+    typeof parsed === "string"
+      ? parsed
+      : parsed?.baseUrl ?? parsed?.uri ?? null;
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [sourceUri]);
+
+  useEffect(() => {
+    if (sourceUri) {
+      onSourceChange?.(sourceUri, className);
+    }
+  }, [sourceUri, className, onSourceChange]);
+
+  const handleLoad = (event) => {
+    setLoaded(true);
+    onLoad?.(event);
+  };
 
   return {
-    wrapperRef, imgRef, loaded, options,
-    handleLoad: (event) => {
-      setLoaded(true)
-      onLoad?.(event)
-    },
-  }
+    wrapperRef: null,
+    imgRef: parentRef ?? null,
+    loaded,
+    options: sourceUri
+      ? {
+          uri: sourceUri,
+          resizeMode: fittingType === "fit" ? "contain" : "cover",
+          focalPoint,
+          quality,
+        }
+      : null,
+    handleLoad,
+  };
 }

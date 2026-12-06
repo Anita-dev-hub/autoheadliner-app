@@ -1,78 +1,215 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import LoadingIndicator from "@/components/LoadingIndicator";
 import RequestForm from "@/components/requests/RequestForm";
-import useAsync from "@/hooks/useAsync";
-import { getRequest, listServices, updateRequest } from "@/lib/api";
 
-export const Route = createFileRoute("/_authed/requests/$requestId_/edit")({
-  component: EditRequestPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.5)",
+  gold: "#D6A75C",
+  danger: "#E0A1A1",
+};
 
-function EditRequestPage() {
-  const { requestId } = Route.useParams();
-  const navigate = useNavigate();
-  const { data, loading } = useAsync(async () => {
-    const [request, services] = await Promise.all([getRequest(requestId), listServices()]);
-    return { request, services };
-  });
+function mapRequestToForm(request) {
+  return {
+    customer_name: request.customer_name || "",
+    phone: request.customer_phone || request.phone || "",
+    car_brand: request.vehicle_make || "",
+    car_model: request.vehicle_model || "",
+    manufacturing_year: request.vehicle_year
+      ? String(request.vehicle_year)
+      : "",
+    service_id: request.service_id || "",
+    quantity: request.quantity ? String(request.quantity) : "1",
+    material: request.materials || "",
+    description: request.description || "",
+    appointment_date: request.preferred_date || "",
+    image_url: request.image_url || "",
+  };
+}
+
+export default function EditRequestPage() {
+  const { requestId } = useLocalSearchParams();
+  const router = useRouter();
+
+  const [request, setRequest] = useState(null);
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadData = useCallback(async () => {
+    if (!requestId || typeof requestId !== "string") {
+      setError("Невалиден номер на заявката.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const [requestResult, servicesResult] = await Promise.all([
+        supabase
+          .from("service_requests")
+          .select("*")
+          .eq("id", requestId)
+          .maybeSingle(),
+
+        supabase
+          .from("services")
+          .select("*")
+          .eq("is_active", true)
+          .order("sort_order", { ascending: true }),
+      ]);
+
+      if (requestResult.error) throw requestResult.error;
+      if (servicesResult.error) throw servicesResult.error;
+
+      if (!requestResult.data) {
+        setRequest(null);
+        setError("Заявката не е намерена или нямате достъп до нея.");
+        return;
+      }
+
+      setRequest(requestResult.data);
+      setServices(servicesResult.data || []);
+    } catch (err) {
+      setError(err?.message || "Заявката не може да бъде заредена.");
+    } finally {
+      setLoading(false);
+    }
+  }, [requestId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleSubmit = async (values) => {
+    if (!request || saving) return;
+
+    setSaving(true);
+    setError("");
+
     try {
-      const service = data?.services?.find((s) => s.id === values.service_id);
-      const unitPrice = Number(service?.starting_price) || null;
-      const isPerUnit = Boolean(service?.unit_label) && Boolean(unitPrice);
-      const quantity = isPerUnit ? Math.max(1, Number(values.quantity) || 1) : 1;
-      await updateRequest(requestId, {
-        customer_name: values.customer_name,
-        phone: values.phone,
-        car_brand: values.car_brand,
-        car_model: values.car_model,
-        manufacturing_year: Number(values.manufacturing_year),
-        service_id: values.service_id,
-        service_name: service?.name || data?.request?.service_name || "",
+      const service = services.find(
+        (item) => item.id === values.service_id
+      );
+
+      const unitPrice =
+        service?.starting_price != null
+          ? Number(service.starting_price)
+          : null;
+
+      const hasUnitPrice =
+        unitPrice !== null && Number.isFinite(unitPrice);
+
+      const isPerUnit = Boolean(service?.unit_label) && hasUnitPrice;
+
+      const quantity = isPerUnit
+        ? Math.max(1, Number(values.quantity) || 1)
+        : 1;
+
+      const updateData = {
+        customer_name: values.customer_name?.trim() || "",
+        customer_phone: values.phone?.trim() || "",
+        vehicle_make: values.car_brand?.trim() || "",
+        vehicle_model: values.car_model?.trim() || "",
+        vehicle_year: values.manufacturing_year
+          ? Number(values.manufacturing_year)
+          : null,
+        service_id: values.service_id || null,
+        service_name:
+          service?.name || request.service_name || "",
         quantity,
-        unit_price: unitPrice,
-        price_unit: service?.unit_label || "",
-        total_price: unitPrice ? unitPrice * quantity : null,
-        material: values.material,
-        description: values.description,
-        appointment_date: values.appointment_date || "",
-        image_url: values.image_url || "",
-      });
-      toast.success("Заявката е обновена.");
-      navigate({ to: "/requests/$requestId", params: { requestId } });
-    } catch (e) {
-      toast.error(e?.message || "Промените не бяха запазени.");
+        unit_price: hasUnitPrice ? unitPrice : null,
+        total_price: hasUnitPrice ? unitPrice * quantity : null,
+        materials: values.material || "",
+        description: values.description || "",
+        preferred_date: values.appointment_date || null,
+        image_url: values.image_url || null,
+      };
+
+      const { error: updateError } = await supabase
+        .from("service_requests")
+        .update(updateData)
+        .eq("id", requestId);
+
+      if (updateError) throw updateError;
+
+      router.replace(`/requests/${requestId}`);
+    } catch (err) {
+      setError(err?.message || "Промените не бяха запазени.");
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <div>
+    <View style={styles.container}>
       <PageHeader title="Редакция на заявка" back />
-      {loading || !data?.request ? (
-        <LoadingIndicator />
-      ) : (
-        <RequestForm
-          services={data.services || []}
-          submitLabel="Запази промените"
-          initialValues={{
-            customer_name: data.request.customer_name || "",
-            phone: data.request.phone || "",
-            car_brand: data.request.car_brand || "",
-            car_model: data.request.car_model || "",
-            manufacturing_year: data.request.manufacturing_year ? String(data.request.manufacturing_year) : "",
-            service_id: data.request.service_id || "",
-            quantity: data.request.quantity ? String(data.request.quantity) : "1",
-            material: data.request.material || "",
-            description: data.request.description || "",
-            appointment_date: data.request.appointment_date || "",
-            image_url: data.request.image_url || "",
-          }}
-          onSubmit={handleSubmit}
-        />
-      )}
-    </div>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.gold} />
+          <Text style={styles.loadingText}>Зареждане на заявката...</Text>
+        </View>
+      ) : error && !request ? (
+        <View style={styles.center}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : request ? (
+        <View style={styles.formContainer}>
+          {error ? (
+            <Text style={styles.errorText}>{error}</Text>
+          ) : null}
+
+          <RequestForm
+            services={services}
+            initialValues={mapRequestToForm(request)}
+            submitLabel={saving ? "Запазване..." : "Запази промените"}
+            onSubmit={handleSubmit}
+            disabled={saving}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 12,
+  },
+  loadingText: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  errorText: {
+    color: COLORS.danger,
+    fontSize: 13,
+    textAlign: "center",
+    padding: 16,
+  },
+  formContainer: {
+    flex: 1,
+  },
+});

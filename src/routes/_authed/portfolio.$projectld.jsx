@@ -1,86 +1,253 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import LoadingIndicator from "@/components/LoadingIndicator";
 import EmptyState from "@/components/EmptyState";
 import CustomButton from "@/components/CustomButton";
 import BeforeAfter from "@/components/BeforeAfter";
 import InfoRow from "@/components/InfoRow";
-import useAsync from "@/hooks/useAsync";
-import { getProject } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
-export const Route = createFileRoute("/_authed/portfolio/$projectId")({
-  component: ProjectDetailsPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.5)",
+  gold: "#D6A75C",
+  border: "rgba(255,255,255,0.07)",
+};
 
-function ProjectDetailsPage() {
-  const { projectId } = Route.useParams();
-  const { data: project, loading, error } = useAsync(() => getProject(projectId));
+export default function ProjectDetailsPage() {
+  const { projectId } = useLocalSearchParams();
+  const router = useRouter();
+
+  const [project, setProject] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadProject() {
+      if (!projectId || typeof projectId !== "string") {
+        setError("Невалиден идентификатор на проекта.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      try {
+        const { data, error: queryError } = await supabase
+          .from("portfolio_projects")
+          .select("*")
+          .eq("id", projectId)
+          .eq("is_published", true)
+          .maybeSingle();
+
+        if (queryError) throw queryError;
+
+        if (active) {
+          setProject(data || null);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err?.message || "Проектът не може да бъде зареден.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadProject();
+
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   if (loading) {
     return (
-      <div>
+      <View style={styles.container}>
         <PageHeader title="Проект" back />
-        <LoadingIndicator />
-      </div>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.gold} />
+        </View>
+      </View>
     );
   }
 
   if (error || !project) {
     return (
-      <div>
+      <View style={styles.container}>
         <PageHeader title="Проект" back />
-        <div className="pt-6">
+        <View style={styles.emptyContainer}>
           <EmptyState
             title="Проектът не е намерен"
-            description="Възможно е да е премахнат от портфолиото."
+            description={
+              error
+                ? "Възможно е проектът временно да не може да бъде зареден."
+                : "Възможно е да е премахнат или вече да не е публикуван."
+            }
             action={
-              <Link to="/portfolio">
-                <CustomButton>Към проектите</CustomButton>
-              </Link>
+              <CustomButton onPress={() => router.replace("/portfolio")}>
+                Към проектите
+              </CustomButton>
             }
           />
-        </div>
-      </div>
+        </View>
+      </View>
     );
   }
 
-  return (
-    <div className="fade-up pb-10">
-      <PageHeader title={`${project.car_brand} ${project.car_model}`} subtitle="Завършен проект" back />
+  const title = [project.vehicle_make, project.vehicle_model]
+    .filter(Boolean)
+    .join(" ");
 
-      <div className="px-5 pt-4">
+  const year = project.vehicle_year
+    ? String(project.vehicle_year)
+    : "—";
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <PageHeader
+        title={title || "Проект"}
+        subtitle="Завършен проект"
+        back
+      />
+
+      <View style={styles.body}>
         <BeforeAfter
           before={project.before_image_url}
           after={project.after_image_url}
-          alt={`${project.car_brand} ${project.car_model}`}
+          alt={title || "Автомобилен проект"}
         />
-        <p className="mt-2 text-center text-[10.5px] text-white/30">Плъзнете, за да сравните преди и след</p>
 
-        <div className="mt-6 rounded-3xl border border-white/[0.07] bg-white/[0.02] px-5 py-2">
-          <InfoRow label="Марка" value={project.car_brand} />
-          <InfoRow label="Модел" value={project.car_model} />
-          <InfoRow label="Година" value={project.manufacturing_year} />
-          <InfoRow label="Услуга" value={project.service_type} />
-          <InfoRow label="Материал" value={project.material} />
-          <InfoRow label="Завършен" value={formatDate(project.completed_at)} />
-        </div>
+        <Text style={styles.compareHint}>
+          Плъзнете, за да сравните преди и след
+        </Text>
 
-        {project.description && (
-          <div className="mt-5">
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Описание</h2>
-            <p className="whitespace-pre-line text-[13px] leading-relaxed text-white/60">{project.description}</p>
-          </div>
-        )}
+        <View style={styles.infoCard}>
+          <InfoRow
+            label="Марка"
+            value={project.vehicle_make || "—"}
+          />
+          <InfoRow
+            label="Модел"
+            value={project.vehicle_model || "—"}
+          />
+          <InfoRow
+            label="Година"
+            value={year}
+          />
+          <InfoRow
+            label="Услуга"
+            value={project.title || "—"}
+          />
+          <InfoRow
+            label="Материал"
+            value={project.materials || "—"}
+          />
+          <InfoRow
+            label="Завършен"
+            value={
+              project.completed_at
+                ? formatDate(project.completed_at)
+                : "—"
+            }
+          />
+        </View>
 
-        <div className="mt-7">
-          <Link to="/requests/new">
-            <CustomButton size="lg" fullWidth>
-              Искам такъв резултат
-            </CustomButton>
-          </Link>
-        </div>
-      </div>
-    </div>
+        {project.description ? (
+          <View style={styles.descriptionContainer}>
+            <Text style={styles.descriptionTitle}>
+              ОПИСАНИЕ
+            </Text>
+            <Text style={styles.description}>
+              {project.description}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.cta}>
+          <CustomButton
+            size="lg"
+            fullWidth
+            onPress={() => router.push("/requests/new")}
+          >
+            Искам такъв резултат
+          </CustomButton>
+        </View>
+      </View>
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  content: {
+    paddingBottom: 40,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyContainer: {
+    flex: 1,
+    paddingTop: 24,
+  },
+  body: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  compareHint: {
+    marginTop: 10,
+    textAlign: "center",
+    color: "rgba(255,255,255,0.3)",
+    fontSize: 10.5,
+  },
+  infoCard: {
+    marginTop: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "rgba(255,255,255,0.02)",
+  },
+  descriptionContainer: {
+    marginTop: 22,
+  },
+  descriptionTitle: {
+    marginBottom: 8,
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 2,
+  },
+  description: {
+    color: COLORS.muted,
+    fontSize: 13,
+    lineHeight: 21,
+  },
+  cta: {
+    marginTop: 28,
+  },
+});

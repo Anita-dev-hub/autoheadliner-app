@@ -1,78 +1,148 @@
-import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const Table = React.forwardRef(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
-    <table
-      ref={ref}
-      className={cn("w-full caption-bottom text-sm", className)}
-      {...props} />
-  </div>
-))
-Table.displayName = "Table"
+const Table = ({ children, style, ...props }) => (
+  <ScrollView
+    horizontal
+    showsHorizontalScrollIndicator
+    style={style}
+    {...props}
+  >
+    <View style={styles.table}>
+      {children}
+    </View>
+  </ScrollView>
+);
 
-const TableHeader = React.forwardRef(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
-))
-TableHeader.displayName = "TableHeader"
+const TableHeader = ({ children, style, ...props }) => (
+  <View style={[styles.header, style]} {...props}>
+    {children}
+  </View>
+);
 
-const TableBody = React.forwardRef(({ className, ...props }, ref) => (
-  <tbody
-    ref={ref}
-    className={cn("[&_tr:last-child]:border-0", className)}
-    {...props} />
-))
-TableBody.displayName = "TableBody"
+const TableBody = ({ children, style, ...props }) => (
+  <View style={style} {...props}>
+    {children}
+  </View>
+);
 
-const TableFooter = React.forwardRef(({ className, ...props }, ref) => (
-  <tfoot
-    ref={ref}
-    className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)}
-    {...props} />
-))
-TableFooter.displayName = "TableFooter"
+const TableFooter = ({ children, style, ...props }) => (
+  <View style={[styles.footer, style]} {...props}>
+    {children}
+  </View>
+);
 
-const TableRow = React.forwardRef(({ className, ...props }, ref) => (
-  <tr
-    ref={ref}
-    className={cn(
-      "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
-      className
+const TableRow = ({
+  children,
+  style,
+  selected = false,
+  ...props
+}) => (
+  <View
+    style={[
+      styles.row,
+      selected && styles.selectedRow,
+      style,
+    ]}
+    {...props}
+  >
+    {children}
+  </View>
+);
+
+const TableHead = ({
+  children,
+  style,
+  ...props
+}) => (
+  <View style={[styles.cell, styles.headCell, style]} {...props}>
+    {typeof children === "string" || typeof children === "number" ? (
+      <Text style={styles.headText}>{children}</Text>
+    ) : (
+      children
     )}
-    {...props} />
-))
-TableRow.displayName = "TableRow"
+  </View>
+);
 
-const TableHead = React.forwardRef(({ className, ...props }, ref) => (
-  <th
-    ref={ref}
-    className={cn(
-      "h-10 px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
-      className
+const TableCell = ({
+  children,
+  style,
+  textStyle,
+  ...props
+}) => (
+  <View style={[styles.cell, style]} {...props}>
+    {typeof children === "string" || typeof children === "number" ? (
+      <Text style={[styles.cellText, textStyle]}>{children}</Text>
+    ) : (
+      children
     )}
-    {...props} />
-))
-TableHead.displayName = "TableHead"
+  </View>
+);
 
-const TableCell = React.forwardRef(({ className, ...props }, ref) => (
-  <td
-    ref={ref}
-    className={cn(
-      "p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
-      className
-    )}
-    {...props} />
-))
-TableCell.displayName = "TableCell"
+const TableCaption = ({
+  children,
+  style,
+  ...props
+}) => (
+  <Text style={[styles.caption, style]} {...props}>
+    {children}
+  </Text>
+);
 
-const TableCaption = React.forwardRef(({ className, ...props }, ref) => (
-  <caption
-    ref={ref}
-    className={cn("mt-4 text-sm text-muted-foreground", className)}
-    {...props} />
-))
-TableCaption.displayName = "TableCaption"
+const styles = StyleSheet.create({
+  table: {
+    minWidth: "100%",
+    alignSelf: "flex-start",
+  },
+  header: {
+    backgroundColor: "#171A1F",
+  },
+  footer: {
+    backgroundColor: "#20242A",
+    borderTopWidth: 1,
+    borderTopColor: "#34383F",
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "#34383F",
+    minHeight: 44,
+  },
+  selectedRow: {
+    backgroundColor: "#30343B",
+  },
+  cell: {
+    minWidth: 90,
+    flexShrink: 0,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  headCell: {
+    minHeight: 40,
+  },
+  headText: {
+    color: "#A1A1AA",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  cellText: {
+    color: "#E5E7EB",
+    fontSize: 13,
+  },
+  caption: {
+    color: "#A1A1AA",
+    fontSize: 12,
+    marginTop: 12,
+  },
+});
 
 export {
   Table,
@@ -83,4 +153,4 @@ export {
   TableRow,
   TableCell,
   TableCaption,
-}
+};

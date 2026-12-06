@@ -1,18 +1,58 @@
-import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import {
+  StyleSheet,
+  TextInput,
+} from "react-native";
 
-const Textarea = React.forwardRef(({ className, ...props }, ref) => {
-  return (
-    (<textarea
-      className={cn(
-        "flex min-h-[60px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-        className
-      )}
-      ref={ref}
-      {...props} />)
-  );
-})
-Textarea.displayName = "Textarea"
+const Textarea = React.forwardRef(
+  (
+    {
+      style,
+      minHeight = 60,
+      editable = true,
+      placeholderTextColor = "#8B929C",
+      ...props
+    },
+    ref
+  ) => {
+    return (
+      <TextInput
+        ref={ref}
+        multiline
+        textAlignVertical="top"
+        editable={editable}
+        placeholderTextColor={placeholderTextColor}
+        style={[
+          styles.textarea,
+          { minHeight },
+          !editable && styles.disabled,
+          style,
+        ]}
+        {...props}
+      />
+    );
+  }
+);
 
-export { Textarea }
+Textarea.displayName = "Textarea";
+
+const styles = StyleSheet.create({
+  textarea: {
+    width: "100%",
+    minHeight: 60,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#34383F",
+    borderRadius: 8,
+    backgroundColor: "transparent",
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+});
+
+export { Textarea };

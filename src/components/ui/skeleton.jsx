@@ -1,14 +1,37 @@
-import { cn } from "@/lib/utils"
+
+import React from "react";
+import { View, StyleSheet } from "react-native";
 
 function Skeleton({
-  className,
+  style,
+  width,
+  height = 16,
+  radius = 6,
   ...props
 }) {
   return (
-    (<div
-      className={cn("animate-pulse rounded-md bg-primary/10", className)}
-      {...props} />)
+    <View
+      style={[
+        styles.skeleton,
+        {
+          width,
+          height,
+          borderRadius: radius,
+        },
+        style,
+      ]}
+      accessibilityRole="none"
+      {...props}
+    />
   );
 }
 
-export { Skeleton }
+const styles = StyleSheet.create({
+  skeleton: {
+    backgroundColor: "rgba(214, 167, 92, 0.12)",
+    overflow: "hidden",
+  },
+});
+
+export { Skeleton };
+

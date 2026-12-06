@@ -1,75 +1,240 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus, Wrench } from "lucide-react";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { Plus, Wrench } from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import PullToRefresh from "@/components/PullToRefresh";
 import ServiceCard from "@/components/ServiceCard";
-import LoadingIndicator, { CardSkeleton } from "@/components/LoadingIndicator";
 import EmptyState from "@/components/EmptyState";
 import CustomButton from "@/components/CustomButton";
-import useAsync from "@/hooks/useAsync";
-import { listServices } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 
-export const Route = createFileRoute("/_authed/services/")({
-  component: ServicesPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  gold: "#D6A75C",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.4)",
+};
 
-function ServicesPage() {
+export default function ServicesPage() {
   const { user } = useAuth();
-  const { data, loading, error, refresh } = useAsync(() => listServices());
+  const router = useRouter();
+
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
   const isAdmin = user?.role === "admin";
 
+  const loadServices = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    setError("");
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from("services")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("name", { ascending: true });
+
+      if (queryError) throw queryError;
+
+      setServices(data || []);
+    } catch (err) {
+      setError(err?.message || "Услугите не могат да бъдат заредени.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadServices();
+  }, [loadServices]);
+
   return (
-    <div>
+    <View style={styles.container}>
       <PageHeader
         title="Услуги"
         subtitle="Каталог на работилницата"
         action={
           isAdmin ? (
-            <Link
-              to="/admin/services"
-              className="tap flex h-9 items-center gap-1 rounded-full bg-gold px-3.5 text-[11.5px] font-semibold text-charcoal"
+            <Pressable
+              onPress={() => router.push("/admin/services")}
+              style={styles.addButton}
+              accessibilityRole="button"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Нова
-            </Link>
+              <Plus size={15} color="#17130D" />
+              <Text style={styles.addButtonText}>Нова</Text>
+            </Pressable>
           ) : null
         }
       />
 
-      <PullToRefresh onRefresh={refresh}>
-        {loading ? (
-          <div className="pt-4">
-            <CardSkeleton count={4} />
-          </div>
-        ) : error ? (
-          <div className="px-5 pt-6">
-            <EmptyState
-              title="Услугите не могат да се заредят"
-              description={error}
-              action={<CustomButton onClick={refresh}>Опитай отново</CustomButton>}
+      {loading ? (
+        <ScrollView contentContainerStyle={styles.loadingContent}>
+          {[0, 1, 2, 3].map((item) => (
+            <View key={item} style={styles.skeletonCard}>
+              <View style={styles.skeletonImage} />
+              <View style={styles.skeletonDetails}>
+                <View style={styles.skeletonLine} />
+                <View style={styles.skeletonShortLine} />
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      ) : error ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadServices(true)}
+              tintColor={COLORS.gold}
             />
-          </div>
-        ) : !data?.length ? (
-          <div className="pt-6">
-            <EmptyState
-              icon={Wrench}
-              title="Няма добавени услуги"
-              description="Каталогът ще се появи тук, след като администраторът добави услуги."
+          }
+        >
+          <EmptyState
+            title="Услугите не могат да се заредят"
+            description={error}
+            action={
+              <CustomButton onPress={() => loadServices()}>
+                Опитай отново
+              </CustomButton>
+            }
+          />
+        </ScrollView>
+      ) : services.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadServices(true)}
+              tintColor={COLORS.gold}
             />
-          </div>
-        ) : (
-          <div className="space-y-2.5 px-5 pt-4">
-            {data.map((service) => (
-              <ServiceCard key={service.id} service={service} />
-            ))}
-          </div>
-        )}
-      </PullToRefresh>
+          }
+        >
+          <EmptyState
+            icon={Wrench}
+            title="Няма добавени услуги"
+            description="Каталогът ще се появи тук, след като администраторът добави услуги."
+          />
+        </ScrollView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadServices(true)}
+              tintColor={COLORS.gold}
+            />
+          }
+        >
+          {services.map((service) => (
+            <ServiceCard key={service.id} service={service} />
+          ))}
 
-      <p className="px-5 pb-4 pt-6 text-center text-[10.5px] leading-relaxed text-white/25">
-        Всички цени са ориентировъчни. Крайната цена се определя след оглед на автомобила.
-      </p>
-    </div>
+          <Text style={styles.disclaimer}>
+            Всички цени са ориентировъчни. Крайната цена се определя след
+            оглед на автомобила.
+          </Text>
+        </ScrollView>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 30,
+    gap: 10,
+  },
+  loadingContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 12,
+  },
+  skeletonCard: {
+    minHeight: 112,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 12,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  skeletonImage: {
+    width: 82,
+    height: 82,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.07)",
+  },
+  skeletonDetails: {
+    flex: 1,
+    gap: 12,
+  },
+  skeletonLine: {
+    width: "75%",
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  skeletonShortLine: {
+    width: "48%",
+    height: 10,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  emptyContent: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 30,
+  },
+  addButton: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: COLORS.gold,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  addButtonText: {
+    color: "#17130D",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  disclaimer: {
+    paddingTop: 18,
+    paddingBottom: 8,
+    color: "rgba(255,255,255,0.25)",
+    fontSize: 10.5,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+});

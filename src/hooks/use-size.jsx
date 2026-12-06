@@ -1,28 +1,40 @@
-import * as React from "react"
 
-export function useSize(ref) {
-  const [size, setSize] = React.useState(null)
+import { useCallback, useState } from "react";
 
-  // useLayoutEffect (not useEffect): the initial measurement must land before
-  // the browser paints, so consumers can render their real content on the
-  // very first painted frame instead of a guess. A ResizeObserver's first
-  // callback arrives too late for that — by then an <img> src guess has
-  // already been dispatched to the network.
-  React.useLayoutEffect(() => {
-    const element = ref.current
-    if (!element) return
+/**
+ * React Native replacement for the browser useSize hook.
+ *
+ * Returns:
+ * {
+ *   width: number,
+ *   height: number
+ * }
+ *
+ * Pass the returned onLayout callback to a native View.
+ */
 
-    const rect = element.getBoundingClientRect()
-    setSize({ width: rect.width, height: rect.height })
+export function useSize() {
+  const [size, setSize] = useState(null);
 
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setSize({ width, height })
-    })
+  const onLayout = useCallback((event) => {
+    const { width, height } = event.nativeEvent.layout;
 
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [ref])
+    setSize((previous) => {
+      if (
+        previous?.width === width &&
+        previous?.height === height
+      ) {
+        return previous;
+      }
 
-  return size
+      return { width, height };
+    });
+  }, []);
+
+  return {
+    ...((size && size) || {}),
+    width: size?.width ?? 0,
+    height: size?.height ?? 0,
+    onLayout,
+  };
 }

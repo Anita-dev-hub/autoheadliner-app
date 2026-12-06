@@ -7,110 +7,46 @@ import {
   ActivityIndicator,
   Pressable,
 } from "react-native";
-import { router, useSegments } from "expo-router";
+import { useRouter } from "expo-router";
 
-import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/AuthContext";
 
 const COLORS = {
   background: "#0D0F12",
-  surface: "#171A1F",
   text: "#FFFFFF",
   muted: "#A6A6A6",
   gold: "#D6A75C",
-  danger: "#E57373",
 };
 
 export default function AuthGate({ children }) {
-  const segments = useSegments();
+  const router = useRouter();
+  const {
+    user,
+    isLoadingAuth,
+    authError,
+    refresh,
+  } = useAuth();
 
-  const [status, setStatus] = useState("loading");
-  const [errorMessage, setErrorMessage] = useState("");
-
-  useEffect(() => {
-    let mounted = true;
-
-    const checkSession = async () => {
-      try {
-        setStatus("loading");
-        setErrorMessage("");
-
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-
-        if (error) {
-          throw error;
-        }
-
-        if (!mounted) return;
-
-        if (!session) {
-          setStatus("signed_out");
-          return;
-        }
-
-        const {
-          data: { user },
-          error: userError,
-        } = await supabase.auth.getUser();
-
-        if (userError) {
-          throw userError;
-        }
-
-        if (!mounted) return;
-
-        if (!user) {
-          setStatus("signed_out");
-          return;
-        }
-
-        setStatus("authenticated");
-      } catch (error) {
-        if (!mounted) return;
-
-        console.error("AuthGate error:", error);
-
-        setErrorMessage(
-          error?.message || "Възникна проблем при проверката на профила."
-        );
-
-        setStatus("error");
-      }
-    };
-
-    checkSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
-
-      if (event === "SIGNED_OUT" || !session) {
-        setStatus("signed_out");
-      } else if (
-        event === "SIGNED_IN" ||
-        event === "TOKEN_REFRESHED" ||
-        event === "USER_UPDATED"
-      ) {
-        setStatus("authenticated");
-      }
-    });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   useEffect(() => {
-    if (status === "signed_out") {
+    if (!isLoadingAuth && !user && !authError) {
       router.replace("/login");
     }
-  }, [status]);
+  }, [isLoadingAuth, user, authError, router]);
 
-  if (status === "loading" || status === "signed_out") {
+  const handleRetry = async () => {
+    try {
+      setIsRetrying(true);
+      await refresh();
+    } catch {
+      // Грешката се обработва и показва от AuthContext.
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  if (isLoadingAuth || isRetrying) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={COLORS.gold} />
@@ -121,7 +57,7 @@ export default function AuthGate({ children }) {
     );
   }
 
-  if (status === "error") {
+  if (authError) {
     return (
       <View style={styles.center}>
         <Text style={styles.errorTitle}>
@@ -129,45 +65,13 @@ export default function AuthGate({ children }) {
         </Text>
 
         <Text style={styles.errorMessage}>
-          {errorMessage}
+          {authError.message}
         </Text>
 
         <Pressable
           style={styles.retryButton}
-          onPress={() => {
-            setStatus("loading");
-
-            (async () => {
-              try {
-                const {
-                  data: { session },
-                  error,
-                } = await supabase.auth.getSession();
-
-                if (error) throw error;
-
-                if (!session) {
-                  setStatus("signed_out");
-                  return;
-                }
-
-                const {
-                  data: { user },
-                  error: userError,
-                } = await supabase.auth.getUser();
-
-                if (userError) throw userError;
-
-                setStatus(user ? "authenticated" : "signed_out");
-              } catch (retryError) {
-                setErrorMessage(
-                  retryError?.message ||
-                    "Моля, опитайте отново."
-                );
-                setStatus("error");
-              }
-            })();
-          }}
+          onPress={handleRetry}
+          disabled={isRetrying}
         >
           <Text style={styles.retryText}>
             Опитай отново
@@ -177,11 +81,15 @@ export default function AuthGate({ children }) {
     );
   }
 
-  if (status === "authenticated") {
-    return <>{children}</>;
+  if (!user) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={COLORS.gold} />
+      </View>
+    );
   }
 
-  return null;
+  return <>{children}</>;
 }
 
 const styles = StyleSheet.create({

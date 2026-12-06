@@ -1,23 +1,53 @@
-import * as React from "react"
-import * as SeparatorPrimitive from "@radix-ui/react-separator"
 
-import { cn } from "@/lib/utils"
+import React, { forwardRef } from "react";
+import { View, StyleSheet } from "react-native";
 
-const Separator = React.forwardRef((
-  { className, orientation = "horizontal", decorative = true, ...props },
-  ref
-) => (
-  <SeparatorPrimitive.Root
-    ref={ref}
-    decorative={decorative}
-    orientation={orientation}
-    className={cn(
-      "shrink-0 bg-border",
-      orientation === "horizontal" ? "h-[1px] w-full" : "h-full w-[1px]",
-      className
-    )}
-    {...props} />
-))
-Separator.displayName = SeparatorPrimitive.Root.displayName
+const Separator = forwardRef(
+  (
+    {
+      orientation = "horizontal",
+      decorative = true,
+      style,
+      ...props
+    },
+    ref
+  ) => {
+    const isHorizontal = orientation === "horizontal";
 
-export { Separator }
+    return (
+      <View
+        ref={ref}
+        accessible={!decorative}
+        accessibilityRole={decorative ? "none" : "separator"}
+        accessibilityLabel={decorative ? undefined : "Разделител"}
+        style={[
+          styles.separator,
+          isHorizontal
+            ? styles.horizontal
+            : styles.vertical,
+          style,
+        ]}
+        {...props}
+      />
+    );
+  }
+);
+
+Separator.displayName = "Separator";
+
+const styles = StyleSheet.create({
+  separator: {
+    flexShrink: 0,
+    backgroundColor: "#34383F",
+  },
+  horizontal: {
+    width: "100%",
+    height: StyleSheet.hairlineWidth,
+  },
+  vertical: {
+    height: "100%",
+    width: StyleSheet.hairlineWidth,
+  },
+});
+
+export { Separator };

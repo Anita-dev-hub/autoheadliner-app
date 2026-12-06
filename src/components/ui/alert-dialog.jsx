@@ -1,86 +1,256 @@
-import * as React from "react"
-import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
-import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/button"
+import React, { createContext, useContext, useState } from "react";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const AlertDialog = AlertDialogPrimitive.Root
+const AlertDialogContext = createContext(null);
 
-const AlertDialogTrigger = AlertDialogPrimitive.Trigger
+function AlertDialog({ children, open, defaultOpen = false, onOpenChange }) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
 
-const AlertDialogPortal = AlertDialogPrimitive.Portal
+  const isOpen = open !== undefined ? open : internalOpen;
 
-const AlertDialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Overlay
-    className={cn(
-      "fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-      className
-    )}
-    {...props}
-    ref={ref} />
-))
-AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName
+  const setOpen = (nextValue) => {
+    if (open === undefined) {
+      setInternalOpen(nextValue);
+    }
 
-const AlertDialogContent = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
-    <AlertDialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
-        className
+    onOpenChange?.(nextValue);
+  };
+
+  return (
+    <AlertDialogContext.Provider value={{ isOpen, setOpen }}>
+      {children}
+    </AlertDialogContext.Provider>
+  );
+}
+
+function AlertDialogTrigger({ children, onPress, disabled = false, ...props }) {
+  const context = useContext(AlertDialogContext);
+
+  if (!context) {
+    throw new Error("AlertDialogTrigger must be used inside AlertDialog.");
+  }
+
+  return (
+    <Pressable
+      {...props}
+      disabled={disabled}
+      onPress={(event) => {
+        onPress?.(event);
+        context.setOpen(true);
+      }}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function AlertDialogPortal({ children }) {
+  return children;
+}
+
+function AlertDialogOverlay() {
+  return <View style={styles.overlay} />;
+}
+
+function AlertDialogContent({ children, style, onRequestClose }) {
+  const context = useContext(AlertDialogContext);
+
+  if (!context) {
+    throw new Error("AlertDialogContent must be used inside AlertDialog.");
+  }
+
+  return (
+    <Modal
+      visible={context.isOpen}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={() => {
+        onRequestClose?.();
+        context.setOpen(false);
+      }}
+    >
+      <View style={styles.modalRoot}>
+        <AlertDialogOverlay />
+        <View style={[styles.content, style]}>
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function AlertDialogHeader({ children, style }) {
+  return <View style={[styles.header, style]}>{children}</View>;
+}
+
+function AlertDialogFooter({ children, style }) {
+  return <View style={[styles.footer, style]}>{children}</View>;
+}
+
+function AlertDialogTitle({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.title, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function AlertDialogDescription({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.description, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function AlertDialogAction({
+  children,
+  onPress,
+  style,
+  textStyle,
+  disabled = false,
+}) {
+  const context = useContext(AlertDialogContext);
+
+  return (
+    <Pressable
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.action,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+      onPress={(event) => {
+        onPress?.(event);
+        context?.setOpen(false);
+      }}
+    >
+      {typeof children === "string" || typeof children === "number" ? (
+        <Text style={[styles.actionText, textStyle]}>{children}</Text>
+      ) : (
+        children
       )}
-      {...props} />
-  </AlertDialogPortal>
-))
-AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
+    </Pressable>
+  );
+}
 
-const AlertDialogHeader = ({
-  className,
-  ...props
-}) => (
-  <div
-    className={cn("flex flex-col space-y-2 text-center sm:text-left", className)}
-    {...props} />
-)
-AlertDialogHeader.displayName = "AlertDialogHeader"
+function AlertDialogCancel({
+  children = "Отказ",
+  onPress,
+  style,
+  textStyle,
+  disabled = false,
+}) {
+  const context = useContext(AlertDialogContext);
 
-const AlertDialogFooter = ({
-  className,
-  ...props
-}) => (
-  <div
-    className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)}
-    {...props} />
-)
-AlertDialogFooter.displayName = "AlertDialogFooter"
+  return (
+    <Pressable
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.cancel,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+      onPress={(event) => {
+        onPress?.(event);
+        context?.setOpen(false);
+      }}
+    >
+      {typeof children === "string" || typeof children === "number" ? (
+        <Text style={[styles.cancelText, textStyle]}>{children}</Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
 
-const AlertDialogTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Title ref={ref} className={cn("text-lg font-semibold", className)} {...props} />
-))
-AlertDialogTitle.displayName = AlertDialogPrimitive.Title.displayName
-
-const AlertDialogDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Description
-    ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
-    {...props} />
-))
-AlertDialogDescription.displayName =
-  AlertDialogPrimitive.Description.displayName
-
-const AlertDialogAction = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants(), className)} {...props} />
-))
-AlertDialogAction.displayName = AlertDialogPrimitive.Action.displayName
-
-const AlertDialogCancel = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Cancel
-    ref={ref}
-    className={cn(buttonVariants({ variant: "outline" }), "mt-2 sm:mt-0", className)}
-    {...props} />
-))
-AlertDialogCancel.displayName = AlertDialogPrimitive.Cancel.displayName
+const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.8)",
+  },
+  content: {
+    width: "100%",
+    maxWidth: 480,
+    backgroundColor: "#17191D",
+    borderColor: "#30343B",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 24,
+    gap: 16,
+  },
+  header: {
+    gap: 8,
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  description: {
+    color: "#A1A1AA",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  action: {
+    minHeight: 42,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: "#D6A75C",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionText: {
+    color: "#17191D",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  cancel: {
+    minHeight: 42,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#454951",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelText: {
+    color: "#FFFFFF",
+    fontWeight: "500",
+    fontSize: 14,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+});
 
 export {
   AlertDialog,
@@ -94,4 +264,4 @@ export {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
-}
+};

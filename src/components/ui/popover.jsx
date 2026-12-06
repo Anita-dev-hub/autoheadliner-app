@@ -1,27 +1,174 @@
-import * as React from "react"
-import * as PopoverPrimitive from "@radix-ui/react-popover"
 
-import { cn } from "@/lib/utils"
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 
-const Popover = PopoverPrimitive.Root
+const PopoverContext = createContext(null);
 
-const PopoverTrigger = PopoverPrimitive.Trigger
+function Popover({
+  children,
+  open,
+  defaultOpen = false,
+  onOpenChange,
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
 
-const PopoverAnchor = PopoverPrimitive.Anchor
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
 
-const PopoverContent = React.forwardRef(({ className, align = "center", sideOffset = 4, ...props }, ref) => (
-  <PopoverPrimitive.Portal>
-    <PopoverPrimitive.Content
-      ref={ref}
-      align={align}
-      sideOffset={sideOffset}
-      className={cn(
-        "z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        className
-      )}
-      {...props} />
-  </PopoverPrimitive.Portal>
-))
-PopoverContent.displayName = PopoverPrimitive.Content.displayName
+  const setOpen = (nextValue) => {
+    if (!isControlled) {
+      setInternalOpen(nextValue);
+    }
+    onOpenChange?.(nextValue);
+  };
 
-export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor }
+  return (
+    <PopoverContext.Provider
+      value={{
+        open: isOpen,
+        setOpen,
+      }}
+    >
+      {children}
+    </PopoverContext.Provider>
+  );
+}
+
+function PopoverTrigger({
+  children,
+  asChild = false,
+  onPress,
+  disabled = false,
+  style,
+}) {
+  const context = useContext(PopoverContext);
+
+  if (!context) {
+    throw new Error("PopoverTrigger must be used inside Popover.");
+  }
+
+  return (
+    <Pressable
+      onPress={() => {
+        onPress?.();
+        context.setOpen(!context.open);
+      }}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: context.open, disabled }}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function PopoverAnchor({ children, style }) {
+  return (
+    <View style={style}>
+      {children}
+    </View>
+  );
+}
+
+function PopoverContent({
+  children,
+  style,
+  align = "center",
+  sideOffset = 4,
+  onClose,
+}) {
+  const context = useContext(PopoverContext);
+
+  if (!context) {
+    throw new Error("PopoverContent must be used inside Popover.");
+  }
+
+  const close = () => {
+    context.setOpen(false);
+    onClose?.();
+  };
+
+  return (
+    <Modal
+      visible={context.open}
+      transparent
+      animationType="fade"
+      onRequestClose={close}
+    >
+      <Pressable
+        style={styles.backdrop}
+        onPress={close}
+      >
+        <View
+          style={[
+            styles.positioner,
+            align === "start" && styles.alignStart,
+            align === "end" && styles.alignEnd,
+            { paddingTop: sideOffset },
+          ]}
+        >
+          <Pressable
+            style={[styles.content, style]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {children}
+            </ScrollView>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  positioner: {
+    width: "100%",
+    alignItems: "center",
+  },
+  alignStart: {
+    alignItems: "flex-start",
+  },
+  alignEnd: {
+    alignItems: "flex-end",
+  },
+  content: {
+    width: "100%",
+    maxWidth: 340,
+    maxHeight: "75%",
+    padding: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#34383F",
+    backgroundColor: "#171A1F",
+    elevation: 8,
+  },
+});
+
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+};

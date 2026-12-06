@@ -1,65 +1,89 @@
-import * as React from "react"
-import { cn } from "../../lib/utils"
-import { buildSrcSet, buildTransformUrl, splitImageProps } from "./image-helpers"
-import { useResponsiveImage } from "./use-responsive-image"
 
-export const ResponsiveImage = React.forwardRef(
-  ({ src, parsed, fittingType, focalPoint, quality, className, style, aspectRatio, onLoad, onSourceChange, ...props }, ref) => {
-    const { wrapperRef, imgRef, loaded, options, handleLoad } = useResponsiveImage(
-      { parsed, fittingType, focalPoint, quality, className, onLoad, onSourceChange }, ref
-    )
-    const { wrapperProps, imageProps } = splitImageProps(props)
+import React, { forwardRef } from "react";
+import {
+  Image,
+  StyleSheet,
+  View,
+} from "react-native";
+
+export const ResponsiveImage = forwardRef(
+  (
+    {
+      src,
+      source,
+      parsed,
+      fittingType = "cover",
+      focalPoint,
+      quality,
+      className,
+      style,
+      imageStyle,
+      aspectRatio,
+      onLoad,
+      onError,
+      onSourceChange,
+      alt,
+      ...props
+    },
+    ref
+  ) => {
+    const imageSource =
+      source ??
+      (typeof src === "string" && src.length > 0
+        ? { uri: src }
+        : null);
+
+    const resizeMode =
+      fittingType === "fit" ? "contain" : "cover";
+
+    React.useEffect(() => {
+      onSourceChange?.(imageSource);
+    }, [src, source]);
+
+    if (!imageSource) {
+      return (
+        <View
+          style={[
+            styles.container,
+            aspectRatio ? { aspectRatio } : null,
+            style,
+          ]}
+        />
+      );
+    }
 
     return (
-      <span
-        ref={wrapperRef}
-        className={cn("inline-block relative", className)}
-        style={{ aspectRatio, ...style }}
-        {...wrapperProps}
-        data-supabase-image=""
-        data-supabase-image-src={src}
+      <View
+        style={[
+          styles.container,
+          aspectRatio ? { aspectRatio } : null,
+          style,
+        ]}
       >
-        {/* Contain both image layers inside the padded content box without adding an edit target. */}
-        <span data-source-location={undefined} className="block relative w-full h-full overflow-hidden">
-          {options && !loaded && (
-            <img
-              data-source-location={undefined}
-              src={buildTransformUrl(parsed, {
-                ...options,
-                width: 20,
-                height: options.height
-                  ? Math.max(1, Math.round((20 * options.height) / options.width))
-                  : undefined,
-                quality: 20,
-              })}
-              alt=""
-              aria-hidden="true"
-              className="w-full h-full inset-0 absolute"
-              style={{
-                objectFit: fittingType === "fit" ? "contain" : "cover",
-                filter: "blur(10px)",
-                transform: "scale(1.1)",
-              }}
-            />
-          )}
-          {options && (
-            <img
-              data-source-location={undefined}
-              ref={imgRef}
-              src={buildTransformUrl(parsed, options)}
-              srcSet={buildSrcSet(parsed, options)}
-              loading="lazy"
-              className={cn(
-                "w-full h-full inset-0 absolute",
-                fittingType === "fit" ? "object-contain" : "object-cover"
-              )}
-              onLoad={handleLoad}
-              {...imageProps}
-            />
-          )}
-        </span>
-      </span>
-    )
+        <Image
+          ref={ref}
+          source={imageSource}
+          resizeMode={resizeMode}
+          onLoad={onLoad}
+          onError={onError}
+          accessibilityLabel={alt}
+          style={[styles.image, imageStyle]}
+          {...props}
+        />
+      </View>
+    );
   }
-)
-ResponsiveImage.displayName = "ResponsiveImage"
+);
+
+ResponsiveImage.displayName = "ResponsiveImage";
+
+const styles = StyleSheet.create({
+  container: {
+    width: "100%",
+    overflow: "hidden",
+  },
+  image: {
+    width: "100%",
+    height: "100%",
+  },
+});

@@ -1,85 +1,161 @@
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { ChevronRight, MoreHorizontal } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Link } from "expo-router";
+import { ChevronRight, MoreHorizontal } from "lucide-react-native";
 
-const Breadcrumb = React.forwardRef(
-  ({ ...props }, ref) => <nav ref={ref} aria-label="breadcrumb" {...props} />
-)
-Breadcrumb.displayName = "Breadcrumb"
+function Breadcrumb({ children, style, ...props }) {
+  return (
+    <View
+      accessibilityRole="navigation"
+      accessibilityLabel="breadcrumb"
+      style={[styles.container, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
 
-const BreadcrumbList = React.forwardRef(({ className, ...props }, ref) => (
-  <ol
-    ref={ref}
-    className={cn(
-      "flex flex-wrap items-center gap-1.5 break-words text-sm text-muted-foreground sm:gap-2.5",
-      className
-    )}
-    {...props} />
-))
-BreadcrumbList.displayName = "BreadcrumbList"
+function BreadcrumbList({ children, style, ...props }) {
+  return (
+    <View
+      style={[styles.list, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
 
-const BreadcrumbItem = React.forwardRef(({ className, ...props }, ref) => (
-  <li
-    ref={ref}
-    className={cn("inline-flex items-center gap-1.5", className)}
-    {...props} />
-))
-BreadcrumbItem.displayName = "BreadcrumbItem"
+function BreadcrumbItem({ children, style, ...props }) {
+  return (
+    <View
+      style={[styles.item, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
 
-const BreadcrumbLink = React.forwardRef(({ asChild, className, ...props }, ref) => {
-  const Comp = asChild ? Slot : "a"
+function BreadcrumbLink({
+  children,
+  href,
+  onPress,
+  style,
+  textStyle,
+  ...props
+}) {
+  const content = (
+    <Text style={[styles.link, textStyle]}>
+      {children}
+    </Text>
+  );
+
+  if (href) {
+    return (
+      <Link href={href} asChild>
+        <Pressable
+          {...props}
+          onPress={onPress}
+          style={style}
+          accessibilityRole="link"
+        >
+          {content}
+        </Pressable>
+      </Link>
+    );
+  }
 
   return (
-    (<Comp
-      ref={ref}
-      className={cn("transition-colors hover:text-foreground", className)}
-      {...props} />)
+    <Pressable
+      {...props}
+      onPress={onPress}
+      style={style}
+      accessibilityRole="button"
+    >
+      {content}
+    </Pressable>
   );
-})
-BreadcrumbLink.displayName = "BreadcrumbLink"
+}
 
-const BreadcrumbPage = React.forwardRef(({ className, ...props }, ref) => (
-  <span
-    ref={ref}
-    role="link"
-    aria-disabled="true"
-    aria-current="page"
-    className={cn("font-normal text-foreground", className)}
-    {...props} />
-))
-BreadcrumbPage.displayName = "BreadcrumbPage"
+function BreadcrumbPage({ children, style, ...props }) {
+  return (
+    <Text
+      accessibilityRole="text"
+      accessibilityState={{ disabled: true }}
+      style={[styles.currentPage, style]}
+      {...props}
+    >
+      {children}
+    </Text>
+  );
+}
 
-const BreadcrumbSeparator = ({
-  children,
-  className,
-  ...props
-}) => (
-  <li
-    role="presentation"
-    aria-hidden="true"
-    className={cn("[&>svg]:w-3.5 [&>svg]:h-3.5", className)}
-    {...props}>
-    {children ?? <ChevronRight />}
-  </li>
-)
-BreadcrumbSeparator.displayName = "BreadcrumbSeparator"
+function BreadcrumbSeparator({ children, style, ...props }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={[styles.separator, style]}
+      {...props}
+    >
+      {children || (
+        <ChevronRight size={14} color="#858B95" />
+      )}
+    </View>
+  );
+}
 
-const BreadcrumbEllipsis = ({
-  className,
-  ...props
-}) => (
-  <span
-    role="presentation"
-    aria-hidden="true"
-    className={cn("flex h-9 w-9 items-center justify-center", className)}
-    {...props}>
-    <MoreHorizontal className="h-4 w-4" />
-    <span className="sr-only">More</span>
-  </span>
-)
-BreadcrumbEllipsis.displayName = "BreadcrumbElipssis"
+function BreadcrumbEllipsis({ style, ...props }) {
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel="Още"
+      style={[styles.ellipsis, style]}
+      {...props}
+    >
+      <MoreHorizontal size={18} color="#858B95" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    width: "100%",
+  },
+  list: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
+  item: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  link: {
+    color: "#A1A1AA",
+    fontSize: 14,
+  },
+  currentPage: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  separator: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ellipsis: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
 
 export {
   Breadcrumb,
@@ -89,4 +165,4 @@ export {
   BreadcrumbPage,
   BreadcrumbSeparator,
   BreadcrumbEllipsis,
-}
+};

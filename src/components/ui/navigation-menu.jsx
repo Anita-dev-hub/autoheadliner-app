@@ -1,95 +1,255 @@
-import * as React from "react"
-import * as NavigationMenuPrimitive from "@radix-ui/react-navigation-menu"
-import { cva } from "class-variance-authority"
-import { ChevronDown } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import React, { createContext, useContext, useState } from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { ChevronDown } from "lucide-react-native";
 
-const NavigationMenu = React.forwardRef(({ className, children, ...props }, ref) => (
-  <NavigationMenuPrimitive.Root
-    ref={ref}
-    className={cn(
-      "relative z-10 flex max-w-max flex-1 items-center justify-center",
-      className
-    )}
-    {...props}>
-    {children}
-    <NavigationMenuViewport />
-  </NavigationMenuPrimitive.Root>
-))
-NavigationMenu.displayName = NavigationMenuPrimitive.Root.displayName
+const NavigationMenuContext = createContext(null);
 
-const NavigationMenuList = React.forwardRef(({ className, ...props }, ref) => (
-  <NavigationMenuPrimitive.List
-    ref={ref}
-    className={cn(
-      "group flex flex-1 list-none items-center justify-center space-x-1",
-      className
-    )}
-    {...props} />
-))
-NavigationMenuList.displayName = NavigationMenuPrimitive.List.displayName
+function NavigationMenu({ children, style }) {
+  const [openValue, setOpenValue] = useState(null);
 
-const NavigationMenuItem = NavigationMenuPrimitive.Item
+  return (
+    <NavigationMenuContext.Provider value={{ openValue, setOpenValue }}>
+      <View style={[styles.root, style]}>{children}</View>
+    </NavigationMenuContext.Provider>
+  );
+}
 
-const navigationMenuTriggerStyle = cva(
-  "group inline-flex h-9 w-max items-center justify-center rounded-md bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 data-[active]:bg-accent/50 data-[state=open]:bg-accent/50"
-)
+function NavigationMenuList({ children, style }) {
+  return (
+    <View style={[styles.list, style]}>
+      {children}
+    </View>
+  );
+}
 
-const NavigationMenuTrigger = React.forwardRef(({ className, children, ...props }, ref) => (
-  <NavigationMenuPrimitive.Trigger
-    ref={ref}
-    className={cn(navigationMenuTriggerStyle(), "group", className)}
-    {...props}>
-    {children}{" "}
-    <ChevronDown
-      className="relative top-[1px] ml-1 h-3 w-3 transition duration-300 group-data-[state=open]:rotate-180"
-      aria-hidden="true" />
-  </NavigationMenuPrimitive.Trigger>
-))
-NavigationMenuTrigger.displayName = NavigationMenuPrimitive.Trigger.displayName
+function NavigationMenuItem({ children, value, style }) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const context = useContext(NavigationMenuContext);
 
-const NavigationMenuContent = React.forwardRef(({ className, ...props }, ref) => (
-  <NavigationMenuPrimitive.Content
-    ref={ref}
-    className={cn(
-      "left-0 top-0 w-full data-[motion^=from-]:animate-in data-[motion^=to-]:animate-out data-[motion^=from-]:fade-in data-[motion^=to-]:fade-out data-[motion=from-end]:slide-in-from-right-52 data-[motion=from-start]:slide-in-from-left-52 data-[motion=to-end]:slide-out-to-right-52 data-[motion=to-start]:slide-out-to-left-52 md:absolute md:w-auto ",
-      className
-    )}
-    {...props} />
-))
-NavigationMenuContent.displayName = NavigationMenuPrimitive.Content.displayName
+  const isOpen = context
+    ? context.openValue === value && value != null
+    : localOpen;
 
-const NavigationMenuLink = NavigationMenuPrimitive.Link
+  const toggle = () => {
+    if (context && value != null) {
+      context.setOpenValue(isOpen ? null : value);
+    } else {
+      setLocalOpen((current) => !current);
+    }
+  };
 
-const NavigationMenuViewport = React.forwardRef(({ className, ...props }, ref) => (
-  <div className={cn("absolute left-0 top-full flex justify-center")}>
-    <NavigationMenuPrimitive.Viewport
-      className={cn(
-        "origin-top-center relative mt-1.5 h-[var(--radix-navigation-menu-viewport-height)] w-full overflow-hidden rounded-md border bg-popover text-popover-foreground shadow data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-90 md:w-[var(--radix-navigation-menu-viewport-width)]",
-        className
+  return (
+    <NavigationMenuItemContext.Provider
+      value={{ isOpen, toggle, close: () => {
+        if (context && value != null) context.setOpenValue(null);
+        else setLocalOpen(false);
+      } }}
+    >
+      <View style={[styles.item, style]}>{children}</View>
+    </NavigationMenuItemContext.Provider>
+  );
+}
+
+const NavigationMenuItemContext = createContext(null);
+
+function navigationMenuTriggerStyle() {
+  return styles.trigger;
+}
+
+function NavigationMenuTrigger({
+  children,
+  style,
+  textStyle,
+  disabled = false,
+}) {
+  const item = useContext(NavigationMenuItemContext);
+
+  return (
+    <Pressable
+      onPress={item?.toggle}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: Boolean(item?.isOpen), disabled }}
+      style={({ pressed }) => [
+        styles.trigger,
+        pressed && !disabled && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      <Text style={[styles.triggerText, textStyle]}>{children}</Text>
+      <ChevronDown
+        size={14}
+        color="#D6A75C"
+        style={item?.isOpen ? styles.rotated : undefined}
+      />
+    </Pressable>
+  );
+}
+
+function NavigationMenuContent({
+  children,
+  style,
+  contentStyle,
+}) {
+  const item = useContext(NavigationMenuItemContext);
+
+  return (
+    <Modal
+      visible={Boolean(item?.isOpen)}
+      transparent
+      animationType="fade"
+      onRequestClose={item?.close}
+    >
+      <Pressable style={styles.backdrop} onPress={item?.close}>
+        <Pressable
+          style={[styles.content, contentStyle, style]}
+          onPress={(event) => event.stopPropagation()}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function NavigationMenuLink({
+  children,
+  onPress,
+  style,
+  textStyle,
+  disabled = false,
+}) {
+  const item = useContext(NavigationMenuItemContext);
+
+  return (
+    <Pressable
+      onPress={() => {
+        onPress?.();
+        item?.close();
+      }}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.link,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      {typeof children === "string" ? (
+        <Text style={[styles.linkText, textStyle]}>{children}</Text>
+      ) : (
+        children
       )}
-      ref={ref}
-      {...props} />
-  </div>
-))
-NavigationMenuViewport.displayName =
-  NavigationMenuPrimitive.Viewport.displayName
+    </Pressable>
+  );
+}
 
-const NavigationMenuIndicator = React.forwardRef(({ className, ...props }, ref) => (
-  <NavigationMenuPrimitive.Indicator
-    ref={ref}
-    className={cn(
-      "top-full z-[1] flex h-1.5 items-end justify-center overflow-hidden data-[state=visible]:animate-in data-[state=hidden]:animate-out data-[state=hidden]:fade-out data-[state=visible]:fade-in",
-      className
-    )}
-    {...props}>
-    <div
-      className="relative top-[60%] h-2 w-2 rotate-45 rounded-tl-sm bg-border shadow-md" />
-  </NavigationMenuPrimitive.Indicator>
-))
-NavigationMenuIndicator.displayName =
-  NavigationMenuPrimitive.Indicator.displayName
+function NavigationMenuIndicator({ visible = false, style }) {
+  if (!visible) return null;
+
+  return <View style={[styles.indicator, style]} />;
+}
+
+function NavigationMenuViewport({ children, style }) {
+  return (
+    <View style={[styles.viewport, style]}>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    position: "relative",
+    zIndex: 10,
+  },
+  list: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 4,
+  },
+  item: {
+    position: "relative",
+  },
+  trigger: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+    backgroundColor: "#1A1D22",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  triggerText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  rotated: {
+    transform: [{ rotate: "180deg" }],
+  },
+  backdrop: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20,
+    backgroundColor: "rgba(0,0,0,0.65)",
+  },
+  content: {
+    maxHeight: "75%",
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#34383F",
+    backgroundColor: "#171A1F",
+  },
+  link: {
+    minHeight: 42,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 7,
+  },
+  linkText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  indicator: {
+    width: 7,
+    height: 7,
+    backgroundColor: "#D6A75C",
+    transform: [{ rotate: "45deg" }],
+  },
+  viewport: {
+    position: "relative",
+  },
+});
 
 export {
   navigationMenuTriggerStyle,
@@ -101,4 +261,4 @@ export {
   NavigationMenuLink,
   NavigationMenuIndicator,
   NavigationMenuViewport,
-}
+};

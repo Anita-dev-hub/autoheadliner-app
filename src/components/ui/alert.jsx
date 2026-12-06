@@ -1,47 +1,79 @@
-import * as React from "react"
-import { cva } from "class-variance-authority";
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
 
-const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&>svg~*]:pl-7",
-  {
-    variants: {
-      variant: {
-        default: "bg-background text-foreground",
-        destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
+const COLORS = {
+  default: {
+    background: "#202329",
+    border: "#454951",
+    text: "#FFFFFF",
+    description: "#C4C7CE",
+  },
+  destructive: {
+    background: "#2B191B",
+    border: "#8F343B",
+    text: "#FCA5A5",
+    description: "#F3B4B4",
+  },
+};
 
-const Alert = React.forwardRef(({ className, variant, ...props }, ref) => (
-  <div
-    ref={ref}
-    role="alert"
-    className={cn(alertVariants({ variant }), className)}
-    {...props} />
-))
-Alert.displayName = "Alert"
+function Alert({ children, variant = "default", style, ...props }) {
+  const colors = COLORS[variant] || COLORS.default;
 
-const AlertTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <h5
-    ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
-    {...props} />
-))
-AlertTitle.displayName = "AlertTitle"
+  return (
+    <View
+      {...props}
+      accessibilityRole="alert"
+      style={[
+        styles.alert,
+        {
+          backgroundColor: colors.background,
+          borderColor: colors.border,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
 
-const AlertDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
-    {...props} />
-))
-AlertDescription.displayName = "AlertDescription"
+function AlertTitle({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.title, style]}>
+      {children}
+    </Text>
+  );
+}
 
-export { Alert, AlertTitle, AlertDescription }
+function AlertDescription({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.description, style]}>
+      {children}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  alert: {
+    width: "100%",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 5,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 20,
+  },
+  description: {
+    color: "#C4C7CE",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+});
+
+export { Alert, AlertTitle, AlertDescription };

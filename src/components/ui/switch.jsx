@@ -1,22 +1,55 @@
-import * as React from "react"
-import * as SwitchPrimitives from "@radix-ui/react-switch"
 
-import { cn } from "@/lib/utils"
+import React, { useState } from "react";
+import {
+  Switch as NativeSwitch,
+  StyleSheet,
+} from "react-native";
 
-const Switch = React.forwardRef(({ className, ...props }, ref) => (
-  <SwitchPrimitives.Root
-    className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
-      className
-    )}
-    {...props}
-    ref={ref}>
-    <SwitchPrimitives.Thumb
-      className={cn(
-        "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"
-      )} />
-  </SwitchPrimitives.Root>
-))
-Switch.displayName = SwitchPrimitives.Root.displayName
+function Switch({
+  checked,
+  defaultChecked = false,
+  onCheckedChange,
+  disabled = false,
+  style,
+  trackColor,
+  thumbColor,
+  ...props
+}) {
+  const [internalChecked, setInternalChecked] = useState(defaultChecked);
 
-export { Switch }
+  const isChecked = checked !== undefined
+    ? checked
+    : internalChecked;
+
+  const handleChange = (nextValue) => {
+    if (checked === undefined) {
+      setInternalChecked(nextValue);
+    }
+
+    onCheckedChange?.(nextValue);
+  };
+
+  return (
+    <NativeSwitch
+      value={isChecked}
+      onValueChange={handleChange}
+      disabled={disabled}
+      trackColor={{
+        false: trackColor?.false ?? "#34383F",
+        true: trackColor?.true ?? "#D6A75C",
+      }}
+      thumbColor={thumbColor ?? "#FFFFFF"}
+      ios_backgroundColor={trackColor?.false ?? "#34383F"}
+      style={[styles.switch, style]}
+      {...props}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  switch: {
+    transform: [{ scale: 0.95 }],
+  },
+});
+
+export { Switch };

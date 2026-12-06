@@ -1,28 +1,151 @@
-"use client"
 
-import * as React from "react"
-import * as TooltipPrimitive from "@radix-ui/react-tooltip"
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
 
-import { cn } from "@/lib/utils"
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const TooltipProvider = TooltipPrimitive.Provider
+const TooltipContext = createContext(null);
 
-const Tooltip = TooltipPrimitive.Root
+function TooltipProvider({ children }) {
+  return <>{children}</>;
+}
 
-const TooltipTrigger = TooltipPrimitive.Trigger
+function Tooltip({
+  children,
+  open,
+  defaultOpen = false,
+  onOpenChange,
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
 
-const TooltipContent = React.forwardRef(({ className, sideOffset = 4, ...props }, ref) => (
-  <TooltipPrimitive.Portal>
-    <TooltipPrimitive.Content
-      ref={ref}
-      sideOffset={sideOffset}
-      className={cn(
-        "z-50 overflow-hidden rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        className
-      )}
-      {...props} />
-  </TooltipPrimitive.Portal>
-))
-TooltipContent.displayName = TooltipPrimitive.Content.displayName
+  const isOpen = open !== undefined ? open : internalOpen;
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+  const setIsOpen = (nextValue) => {
+    if (open === undefined) {
+      setInternalOpen(nextValue);
+    }
+
+    onOpenChange?.(nextValue);
+  };
+
+  return (
+    <TooltipContext.Provider
+      value={{
+        open: isOpen,
+        setOpen: setIsOpen,
+      }}
+    >
+      {children}
+    </TooltipContext.Provider>
+  );
+}
+
+function TooltipTrigger({
+  children,
+  onPress,
+  disabled = false,
+  style,
+}) {
+  const context = useContext(TooltipContext);
+
+  if (!context) {
+    throw new Error("TooltipTrigger must be used inside Tooltip.");
+  }
+
+  return (
+    <Pressable
+      onPress={(event) => {
+        onPress?.(event);
+        if (!disabled) {
+          context.setOpen(!context.open);
+        }
+      }}
+      disabled={disabled}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function TooltipContent({
+  children,
+  style,
+  textStyle,
+  sideOffset = 4,
+}) {
+  const context = useContext(TooltipContext);
+
+  if (!context) {
+    throw new Error("TooltipContent must be used inside Tooltip.");
+  }
+
+  return (
+    <Modal
+      visible={context.open}
+      transparent
+      animationType="fade"
+      onRequestClose={() => context.setOpen(false)}
+    >
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => context.setOpen(false)}
+      >
+        <View
+          style={[
+            styles.content,
+            { marginTop: sideOffset },
+            style,
+          ]}
+        >
+          {typeof children === "string" || typeof children === "number" ? (
+            <Text style={[styles.text, textStyle]}>
+              {children}
+            </Text>
+          ) : (
+            children
+          )}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
+  content: {
+    maxWidth: 280,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 7,
+    backgroundColor: "#D6A75C",
+    elevation: 5,
+  },
+  text: {
+    color: "#171A1F",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+});
+
+export {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+};

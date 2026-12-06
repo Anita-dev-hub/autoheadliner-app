@@ -1,94 +1,172 @@
-import * as React from "react";
-import * as ToastPrimitives from "@radix-ui/react-toast";
-import { cva } from "class-variance-authority";
-import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
 
-const ToastProvider = ToastPrimitives.Provider;
+import React from "react";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const ToastViewport = React.forwardRef(({ className, ...props }, ref) => (
-  <ToastPrimitives.Viewport
-    ref={ref}
-    className={cn(
-      "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px]",
-      className
-    )}
-    {...props}
-  />
-));
-ToastViewport.displayName = ToastPrimitives.Viewport.displayName;
+import ToastMessage from "react-native-toast-message";
+import { X } from "lucide-react-native";
 
-const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden rounded-md border p-6 pr-8 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
-  {
-    variants: {
-      variant: {
-        default: "border bg-background text-foreground",
-        destructive:
-          "destructive group border-destructive bg-destructive text-destructive-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-);
+const ToastProvider = ({ children }) => children;
 
-const Toast = React.forwardRef(({ className, variant, ...props }, ref) => {
+const ToastViewport = () => null;
+
+function Toast({
+  children,
+  variant = "default",
+  style,
+}) {
   return (
-    <ToastPrimitives.Root
-      ref={ref}
-      className={cn(toastVariants({ variant }), className)}
-      {...props}
-    />
+    <View
+      style={[
+        styles.toast,
+        variant === "destructive" && styles.destructive,
+        style,
+      ]}
+    >
+      {children}
+    </View>
   );
+}
+
+function ToastTitle({ children, style }) {
+  return (
+    <Text style={[styles.title, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function ToastDescription({ children, style }) {
+  return (
+    <Text style={[styles.description, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function ToastClose({
+  onPress,
+  style,
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Затвори известието"
+      hitSlop={8}
+      style={style}
+    >
+      <X size={16} color="#FFFFFF" />
+    </Pressable>
+  );
+}
+
+function ToastAction({
+  children,
+  onPress,
+  style,
+  disabled = false,
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.action, style]}
+    >
+      {typeof children === "string" ? (
+        <Text style={styles.actionText}>{children}</Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
+
+const toastConfig = {
+  success: (props) => (
+    <View style={[styles.toast, styles.success]}>
+      <View style={styles.message}>
+        <Text style={styles.title}>{props.text1}</Text>
+        {!!props.text2 && (
+          <Text style={styles.description}>{props.text2}</Text>
+        )}
+      </View>
+    </View>
+  ),
+
+  error: (props) => (
+    <View style={[styles.toast, styles.destructive]}>
+      <View style={styles.message}>
+        <Text style={styles.title}>{props.text1}</Text>
+        {!!props.text2 && (
+          <Text style={styles.description}>{props.text2}</Text>
+        )}
+      </View>
+    </View>
+  ),
+
+  info: (props) => (
+    <View style={styles.toast}>
+      <View style={styles.message}>
+        <Text style={styles.title}>{props.text1}</Text>
+        {!!props.text2 && (
+          <Text style={styles.description}>{props.text2}</Text>
+        )}
+      </View>
+    </View>
+  ),
+};
+
+const styles = StyleSheet.create({
+  toast: {
+    width: "92%",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#34383F",
+    backgroundColor: "#20242A",
+    elevation: 5,
+  },
+  success: {
+    borderColor: "#3D8060",
+  },
+  destructive: {
+    borderColor: "#A94343",
+    backgroundColor: "#442626",
+  },
+  message: {
+    flex: 1,
+    gap: 4,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  description: {
+    color: "#D1D5DB",
+    fontSize: 12,
+  },
+  action: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#555B64",
+  },
+  actionText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "600",
+  },
 });
-Toast.displayName = ToastPrimitives.Root.displayName;
-
-const ToastAction = React.forwardRef(({ className, ...props }, ref) => (
-  <ToastPrimitives.Action
-    ref={ref}
-    className={cn(
-      "inline-flex h-8 shrink-0 items-center justify-center rounded-md border bg-transparent px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 group-[.destructive]:border-muted/40 group-[.destructive]:hover:border-destructive/30 group-[.destructive]:hover:bg-destructive group-[.destructive]:hover:text-destructive-foreground group-[.destructive]:focus:ring-destructive",
-      className
-    )}
-    {...props}
-  />
-));
-ToastAction.displayName = ToastPrimitives.Action.displayName;
-
-const ToastClose = React.forwardRef(({ className, ...props }, ref) => (
-  <ToastPrimitives.Close
-    ref={ref}
-    className={cn(
-      "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-0 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-red-300 group-[.destructive]:hover:text-red-50 group-[.destructive]:focus:ring-red-400 group-[.destructive]:focus:ring-offset-red-600",
-      className
-    )}
-    toast-close=""
-    {...props}
-  >
-    <X className="h-4 w-4" />
-  </ToastPrimitives.Close>
-));
-ToastClose.displayName = ToastPrimitives.Close.displayName;
-
-const ToastTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <ToastPrimitives.Title
-    ref={ref}
-    className={cn("text-sm font-semibold", className)}
-    {...props}
-  />
-));
-ToastTitle.displayName = ToastPrimitives.Title.displayName;
-
-const ToastDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <ToastPrimitives.Description
-    ref={ref}
-    className={cn("text-sm opacity-90", className)}
-    {...props}
-  />
-));
-ToastDescription.displayName = ToastPrimitives.Description.displayName;
 
 export {
   ToastProvider,
@@ -98,4 +176,5 @@ export {
   ToastDescription,
   ToastClose,
   ToastAction,
+  toastConfig,
 };

@@ -1,18 +1,24 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
+
+import React from "react";
+import { Stack } from "expo-router";
+
+import AuthGate from "@/components/auth/AuthGate";
 import AppShell from "@/components/AppShell";
 
-export const Route = createFileRoute("/_authed")({
-  ssr: false,
-  beforeLoad: requireSignedIn,
-  errorComponent: AuthGateError,
-  component: AuthedLayout,
-});
-
-function AuthedLayout() {
+export default function AuthedLayout() {
   return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
+    <AuthGate>
+      <AppShell>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: "slide_from_right",
+            contentStyle: {
+              backgroundColor: "#0D0F12",
+            },
+          }}
+        />
+      </AppShell>
+    </AuthGate>
   );
 }

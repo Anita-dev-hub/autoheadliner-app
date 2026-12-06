@@ -1,93 +1,210 @@
-import * as React from "react"
-import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/button";
+import React from "react";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+} from "lucide-react-native";
 
-const Pagination = ({
-  className,
-  ...props
-}) => (
-  <nav
-    role="navigation"
-    aria-label="pagination"
-    className={cn("mx-auto flex w-full justify-center", className)}
-    {...props} />
-)
-Pagination.displayName = "Pagination"
+function Pagination({ children, style, ...props }) {
+  return (
+    <View
+      accessibilityRole="none"
+      style={[styles.pagination, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
 
-const PaginationContent = React.forwardRef(({ className, ...props }, ref) => (
-  <ul
-    ref={ref}
-    className={cn("flex flex-row items-center gap-1", className)}
-    {...props} />
-))
-PaginationContent.displayName = "PaginationContent"
+function PaginationContent({ children, style, ...props }) {
+  return (
+    <View
+      style={[styles.content, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
 
-const PaginationItem = React.forwardRef(({ className, ...props }, ref) => (
-  <li ref={ref} className={cn("", className)} {...props} />
-))
-PaginationItem.displayName = "PaginationItem"
+function PaginationItem({ children, style, ...props }) {
+  return (
+    <View style={style} {...props}>
+      {children}
+    </View>
+  );
+}
 
-const PaginationLink = ({
-  className,
-  isActive,
+function PaginationLink({
+  children,
+  isActive = false,
+  onPress,
+  disabled = false,
+  style,
+  textStyle,
   size = "icon",
-  ...props
-}) => (
-  <a
-    aria-current={isActive ? "page" : undefined}
-    className={cn(buttonVariants({
-      variant: isActive ? "outline" : "ghost",
-      size,
-    }), className)}
-    {...props} />
-)
-PaginationLink.displayName = "PaginationLink"
+  accessibilityLabel,
+}) {
+  const isIcon = size === "icon";
 
-const PaginationPrevious = ({
-  className,
-  ...props
-}) => (
-  <PaginationLink
-    aria-label="Go to previous page"
-    size="default"
-    className={cn("gap-1 pl-2.5", className)}
-    {...props}>
-    <ChevronLeft className="h-4 w-4" />
-    <span>Previous</span>
-  </PaginationLink>
-)
-PaginationPrevious.displayName = "PaginationPrevious"
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{
+        selected: isActive,
+        disabled,
+      }}
+      style={({ pressed }) => [
+        styles.link,
+        isIcon ? styles.iconLink : styles.defaultLink,
+        isActive && styles.activeLink,
+        pressed && !disabled && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      {typeof children === "string" || typeof children === "number" ? (
+        <Text
+          style={[
+            styles.linkText,
+            isActive && styles.activeText,
+            textStyle,
+          ]}
+        >
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
 
-const PaginationNext = ({
-  className,
+function PaginationPrevious({
+  children = "Previous",
+  onPress,
+  disabled = false,
+  style,
   ...props
-}) => (
-  <PaginationLink
-    aria-label="Go to next page"
-    size="default"
-    className={cn("gap-1 pr-2.5", className)}
-    {...props}>
-    <span>Next</span>
-    <ChevronRight className="h-4 w-4" />
-  </PaginationLink>
-)
-PaginationNext.displayName = "PaginationNext"
+}) {
+  return (
+    <PaginationLink
+      onPress={onPress}
+      disabled={disabled}
+      size="default"
+      accessibilityLabel="Go to previous page"
+      style={[styles.directionLink, style]}
+      {...props}
+    >
+      <ChevronLeft size={16} color="#FFFFFF" />
+      <Text style={styles.linkText}>{children}</Text>
+    </PaginationLink>
+  );
+}
 
-const PaginationEllipsis = ({
-  className,
+function PaginationNext({
+  children = "Next",
+  onPress,
+  disabled = false,
+  style,
   ...props
-}) => (
-  <span
-    aria-hidden
-    className={cn("flex h-9 w-9 items-center justify-center", className)}
-    {...props}>
-    <MoreHorizontal className="h-4 w-4" />
-    <span className="sr-only">More pages</span>
-  </span>
-)
-PaginationEllipsis.displayName = "PaginationEllipsis"
+}) {
+  return (
+    <PaginationLink
+      onPress={onPress}
+      disabled={disabled}
+      size="default"
+      accessibilityLabel="Go to next page"
+      style={[styles.directionLink, style]}
+      {...props}
+    >
+      <Text style={styles.linkText}>{children}</Text>
+      <ChevronRight size={16} color="#FFFFFF" />
+    </PaginationLink>
+  );
+}
+
+function PaginationEllipsis({ style }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel="More pages"
+      style={[styles.ellipsis, style]}
+    >
+      <MoreHorizontal size={18} color="#9CA3AF" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pagination: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  content: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: 4,
+  },
+  link: {
+    minHeight: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: "transparent",
+    backgroundColor: "transparent",
+  },
+  iconLink: {
+    width: 36,
+  },
+  defaultLink: {
+    paddingHorizontal: 10,
+  },
+  directionLink: {
+    paddingHorizontal: 9,
+    gap: 5,
+  },
+  activeLink: {
+    borderColor: "#D6A75C",
+    backgroundColor: "#29241D",
+  },
+  linkText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+  },
+  activeText: {
+    color: "#D6A75C",
+    fontWeight: "600",
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  disabled: {
+    opacity: 0.35,
+  },
+  ellipsis: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
 
 export {
   Pagination,
@@ -97,4 +214,4 @@ export {
   PaginationPrevious,
   PaginationNext,
   PaginationEllipsis,
-}
+};

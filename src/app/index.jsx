@@ -1,3 +1,4 @@
+
 import React from "react";
 import {
   View,
@@ -5,9 +6,8 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  Image,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 const COLORS = {
@@ -20,13 +20,12 @@ const COLORS = {
 
 export default function Index() {
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* HEADER */}
         <View style={styles.header}>
           <View>
             <Text style={styles.logo}>AUTOROOF</Text>
@@ -41,18 +40,13 @@ export default function Index() {
           </Pressable>
         </View>
 
-        {/* HERO */}
         <View style={styles.hero}>
-          <Image
-            source={{
-              uri: "https://media.base44.com/images/public/6b02114df922fe297efb61d2/84b502f69_generated_image.png",
-            }}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
+          <View style={styles.heroVisual} />
 
           <View style={styles.heroOverlay}>
-            <Text style={styles.eyebrow}>ПРОФЕСИОНАЛНО ПРЕТАПИЦИРАНЕ</Text>
+            <Text style={styles.eyebrow}>
+              ПРОФЕСИОНАЛНО ПРЕТАПИЦИРАНЕ
+            </Text>
 
             <Text style={styles.heroTitle}>
               Перфектният таван променя целия интериор.
@@ -74,7 +68,6 @@ export default function Index() {
           </View>
         </View>
 
-        {/* SERVICES */}
         <View style={styles.section}>
           <Text style={styles.sectionEyebrow}>КАКВО ПРЕДЛАГАМЕ</Text>
           <Text style={styles.sectionTitle}>Нашите услуги</Text>
@@ -94,32 +87,30 @@ export default function Index() {
           </Pressable>
         </View>
 
-        {/* PORTFOLIO */}
         <View style={styles.section}>
           <Text style={styles.sectionEyebrow}>НАШИТЕ ПРОЕКТИ</Text>
-          <Text style={styles.sectionTitle}>Работата говори сама</Text>
+          <Text style={styles.sectionTitle}>
+            Работата говори сама
+          </Text>
 
           <Pressable
             style={styles.portfolioCard}
-            onPress={() => router.push("/gallery")}
+            onPress={() => router.push("/portfolio")}
           >
-            <Image
-              source={{
-                uri: "https://media.base44.com/images/public/6b02114df922fe297efb61d2/658248fd5_generated_image.png",
-              }}
-              style={styles.portfolioImage}
-              resizeMode="cover"
-            />
+            <View style={styles.portfolioVisual}>
+              <Text style={styles.portfolioVisualText}>
+                AUTOROOF
+              </Text>
+            </View>
 
             <View style={styles.portfolioOverlay}>
               <Text style={styles.portfolioText}>
-                РАЗГЛЕДАЙ ГАЛЕРИЯТА →
+                РАЗГЛЕДАЙ ПОРТФОЛИОТО →
               </Text>
             </View>
           </Pressable>
         </View>
 
-        {/* CONTACT */}
         <View style={styles.contactSection}>
           <Text style={styles.contactTitle}>
             Време е за нов интериор?
@@ -139,7 +130,6 @@ export default function Index() {
           </Pressable>
         </View>
 
-        {/* FOOTER */}
         <View style={styles.footer}>
           <Text style={styles.footerLogo}>AUTOROOF</Text>
           <Text style={styles.footerText}>
@@ -203,10 +193,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     justifyContent: "flex-end",
   },
-  heroImage: {
+  heroVisual: {
     ...StyleSheet.absoluteFillObject,
-    width: "100%",
-    height: "100%",
+    backgroundColor: "#252A32",
   },
   heroOverlay: {
     padding: 23,
@@ -287,15 +276,19 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: COLORS.surface,
   },
-  portfolioImage: {
-    width: "100%",
-    height: "100%",
+  portfolioVisual: {
+    flex: 1,
+    backgroundColor: "#252A32",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  portfolioVisualText: {
+    color: COLORS.primary,
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: 5,
   },
   portfolioOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     padding: 18,
     backgroundColor: "rgba(0,0,0,0.65)",
   },
@@ -345,3 +338,6 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
 });
+
+
+export { default as Services } from "@/routes/_authed/services.index";

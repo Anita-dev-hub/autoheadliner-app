@@ -1,136 +1,401 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Clock, Layers, Sparkles } from "lucide-react";
+
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Clock, Layers, Sparkles } from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import LoadingIndicator from "@/components/LoadingIndicator";
 import EmptyState from "@/components/EmptyState";
 import CustomButton from "@/components/CustomButton";
-import { Image } from "@/components/ui/image";
-import useAsync from "@/hooks/useAsync";
-import { getService } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 
-export const Route = createFileRoute("/_authed/services/$serviceId")({
-  component: ServiceDetailsPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  card: "rgba(255,255,255,0.025)",
+  border: "rgba(255,255,255,0.07)",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.45)",
+  gold: "#D6A75C",
+  beige: "#E8DDCB",
+};
 
-function ServiceDetailsPage() {
-  const { serviceId } = Route.useParams();
-  const { data: service, loading, error } = useAsync(() => getService(serviceId));
+export default function ServiceDetailsPage() {
+  const { serviceId } = useLocalSearchParams();
+  const router = useRouter();
+
+  const [service, setService] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    const loadService = async () => {
+      if (!serviceId || typeof serviceId !== "string") {
+        setError("Невалиден идентификатор на услугата.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      try {
+        const { data, error: queryError } = await supabase
+          .from("services")
+          .select("*")
+          .eq("id", serviceId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (queryError) throw queryError;
+
+        if (active) {
+          setService(data || null);
+          if (!data) setError("Услугата не е намерена.");
+        }
+      } catch (err) {
+        if (active) {
+          setError(err?.message || "Услугата не може да бъде заредена.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadService();
+
+    return () => {
+      active = false;
+    };
+  }, [serviceId]);
 
   if (loading) {
     return (
-      <div>
+      <View style={styles.container}>
         <PageHeader title="Услуга" back />
-        <LoadingIndicator />
-      </div>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.gold} />
+        </View>
+      </View>
     );
   }
 
   if (error || !service) {
     return (
-      <div>
+      <View style={styles.container}>
         <PageHeader title="Услуга" back />
-        <div className="pt-6">
+        <View style={styles.emptyContainer}>
           <EmptyState
             title="Услугата не е намерена"
-            description="Възможно е да е премахната от каталога."
+            description={error || "Възможно е да е премахната от каталога."}
             action={
-              <Link to="/services">
-                <CustomButton>Към услугите</CustomButton>
-              </Link>
+              <CustomButton onPress={() => router.replace("/services")}>
+                Към услугите
+              </CustomButton>
             }
           />
-        </div>
-      </div>
+        </View>
+      </View>
     );
   }
 
   const materials = (service.materials || "")
     .split(",")
-    .map((m) => m.trim())
+    .map((material) => material.trim())
     .filter(Boolean);
 
+  const description =
+    service.description ||
+    service.short_description ||
+    "Описание предстои.";
+
   return (
-    <div className="fade-up pb-36">
-      <div className="relative h-[300px] w-full">
-        {service.image_url ? (
-          <Image src={service.image_url} alt={service.name} fittingType="fill" className="absolute inset-0 h-full w-full" />
-        ) : (
-          <div className="absolute inset-0 bg-[linear-gradient(140deg,#2b2f36,#1b1e23)]" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-charcoal/20 to-charcoal/40" />
-        <div className="absolute inset-x-0 top-0">
-          <PageHeader title="" back transparent />
-        </div>
-        <div className="absolute inset-x-5 bottom-5">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.28em] text-gold/90">Услуга</p>
-          <h1 className="font-display text-[30px] font-medium leading-tight text-white">{service.name}</h1>
-        </div>
-      </div>
+    <View style={styles.container}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.hero}>
+          {service.image_url ? (
+            <Image
+              source={{ uri: service.image_url }}
+              style={styles.heroImage}
+              resizeMode="cover"
+              accessibilityLabel={service.name}
+            />
+          ) : (
+            <View style={styles.imagePlaceholder} />
+          )}
 
-      <div className="px-5 pt-5">
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Цена</p>
-            <p className="mt-1 text-[13px] font-semibold text-gold">
-              {formatPrice(service.starting_price, service.unit_label)}
-            </p>
-            {service.unit_label && Number(service.starting_price) > 0 && (
-              <p className="mt-1 text-[10.5px] leading-relaxed text-white/35">
-                Цена за една {service.unit_label}. Броят се избира при заявка.
-              </p>
-            )}
-          </div>
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">Срок</p>
-            <p className="mt-1 text-[13px] font-semibold text-beige">{service.estimated_duration || "По договаряне"}</p>
-          </div>
-        </div>
+          <View style={styles.heroOverlay} />
 
-        <div className="mt-6">
-          <h2 className="mb-2 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/50">
-            <Sparkles className="h-3.5 w-3.5 text-gold" />
-            Описание
-          </h2>
-          <p className="whitespace-pre-line text-[13px] leading-relaxed text-white/60">
-            {service.description || service.short_description || "Описание предстои."}
-          </p>
-        </div>
+          <View style={styles.heroHeader}>
+            <PageHeader title="" back transparent />
+          </View>
 
-        {materials.length > 0 && (
-          <div className="mt-6">
-            <h2 className="mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/50">
-              <Layers className="h-3.5 w-3.5 text-gold" />
-              Налични материали
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {materials.map((m) => (
-                <span
-                  key={m}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11.5px] text-beige/80"
-                >
-                  {m}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+          <View style={styles.heroTitleContainer}>
+            <Text style={styles.overline}>УСЛУГА</Text>
+            <Text style={styles.heroTitle}>{service.name}</Text>
+          </View>
+        </View>
 
-        <div className="mt-6 flex items-start gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-          <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold/80" />
-          <p className="text-[11.5px] leading-relaxed text-white/40">
-            Срокът зависи от състоянието на основата и избрания плат. Уточнява се при оглед.
-          </p>
-        </div>
-      </div>
+        <View style={styles.content}>
+          <View style={styles.infoGrid}>
+            <View style={styles.infoCard}>
+              <Text style={styles.infoLabel}>Цена</Text>
+              <Text style={styles.price}>
+                {formatPrice(service.starting_price, service.unit_label)}
+              </Text>
 
-      <div className="fixed bottom-24 left-1/2 z-30 w-full max-w-[440px] -translate-x-1/2 px-5">
-        <Link to="/requests/new" search={{ serviceId: service.id }} className="block">
-          <CustomButton size="lg" fullWidth>
-            Изпрати запитване
-          </CustomButton>
-        </Link>
-      </div>
-    </div>
+              {service.unit_label &&
+              Number(service.starting_price) > 0 ? (
+                <Text style={styles.infoHint}>
+                  Цена за една {service.unit_label}. Броят се избира при заявка.
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.infoCard}>
+              <Text style={styles.infoLabel}>Срок</Text>
+              <Text style={styles.duration}>
+                {service.estimated_duration || "По договаряне"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeading}>
+              <Sparkles size={15} color={COLORS.gold} />
+              <Text style={styles.sectionTitle}>Описание</Text>
+            </View>
+
+            <Text style={styles.description}>{description}</Text>
+          </View>
+
+          {materials.length > 0 ? (
+            <View style={styles.section}>
+              <View style={styles.sectionHeading}>
+                <Layers size={15} color={COLORS.gold} />
+                <Text style={styles.sectionTitle}>
+                  Налични материали
+                </Text>
+              </View>
+
+              <View style={styles.materials}>
+                {materials.map((material, index) => (
+                  <View key={`${material}-${index}`} style={styles.materialTag}>
+                    <Text style={styles.materialText}>{material}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.notice}>
+            <Clock size={15} color="rgba(214,167,92,0.8)" />
+            <Text style={styles.noticeText}>
+              Срокът зависи от състоянието на основата и избрания плат.
+              Уточнява се при оглед.
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.bottomAction}>
+        <CustomButton
+          size="lg"
+          fullWidth
+          onPress={() =>
+            router.push({
+              pathname: "/requests/new",
+              params: { serviceId: service.id },
+            })
+          }
+        >
+          Изпрати запитване
+        </CustomButton>
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyContainer: {
+    flex: 1,
+    paddingTop: 24,
+  },
+  scrollContent: {
+    paddingBottom: 120,
+  },
+  hero: {
+    height: 300,
+    position: "relative",
+    justifyContent: "flex-end",
+  },
+  heroImage: {
+    ...StyleSheet.absoluteFillObject,
+    width: "100%",
+    height: "100%",
+  },
+  imagePlaceholder: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#252A32",
+  },
+  heroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(13,15,18,0.43)",
+    borderBottomWidth: 0,
+  },
+  heroHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  heroTitleContainer: {
+    paddingHorizontal: 20,
+    paddingBottom: 22,
+  },
+  overline: {
+    marginBottom: 7,
+    color: "rgba(214,167,92,0.9)",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 2.8,
+  },
+  heroTitle: {
+    color: COLORS.text,
+    fontSize: 30,
+    fontWeight: "600",
+    lineHeight: 37,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  infoGrid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  infoCard: {
+    flex: 1,
+    minHeight: 88,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+  },
+  infoLabel: {
+    color: "rgba(255,255,255,0.38)",
+    fontSize: 10,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  price: {
+    marginTop: 6,
+    color: COLORS.gold,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  duration: {
+    marginTop: 6,
+    color: COLORS.beige,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  infoHint: {
+    marginTop: 5,
+    color: COLORS.muted,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  section: {
+    marginTop: 25,
+  },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  description: {
+    color: "rgba(255,255,255,0.62)",
+    fontSize: 13,
+    lineHeight: 22,
+  },
+  materials: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  materialTag: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  materialText: {
+    color: "rgba(232,221,203,0.85)",
+    fontSize: 11.5,
+  },
+  notice: {
+    marginTop: 24,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "rgba(255,255,255,0.02)",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+  },
+  noticeText: {
+    flex: 1,
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 11.5,
+    lineHeight: 18,
+  },
+  bottomAction: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 28,
+    backgroundColor: "rgba(13,15,18,0.97)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.06)",
+  },
+});

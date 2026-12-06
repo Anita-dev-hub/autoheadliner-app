@@ -1,19 +1,71 @@
-import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import {
+  StyleSheet,
+  TextInput,
+} from "react-native";
 
-const Input = React.forwardRef(({ className, type, ...props }, ref) => {
-  return (
-    (<input
-      type={type}
-      className={cn(
-        "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-        className
-      )}
-      ref={ref}
-      {...props} />)
-  );
-})
-Input.displayName = "Input"
+const Input = React.forwardRef(
+  (
+    {
+      type,
+      style,
+      editable,
+      disabled = false,
+      placeholderTextColor = "#9297A1",
+      keyboardType,
+      secureTextEntry,
+      ...props
+    },
+    ref
+  ) => {
+    const resolvedKeyboardType =
+      keyboardType ||
+      (type === "email" ? "email-address" :
+        type === "number" || type === "tel" ? "numeric" :
+        "default");
 
-export { Input }
+    const isSecure =
+      secureTextEntry !== undefined
+        ? secureTextEntry
+        : type === "password";
+
+    return (
+      <TextInput
+        ref={ref}
+        {...props}
+        editable={editable !== undefined ? editable : !disabled}
+        keyboardType={resolvedKeyboardType}
+        secureTextEntry={isSecure}
+        placeholderTextColor={placeholderTextColor}
+        style={[
+          styles.input,
+          (disabled || editable === false) && styles.disabled,
+          style,
+        ]}
+      />
+    );
+  }
+);
+
+Input.displayName = "Input";
+
+const styles = StyleSheet.create({
+  input: {
+    minHeight: 44,
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#454951",
+    borderRadius: 8,
+    backgroundColor: "#202329",
+    color: "#FFFFFF",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+});
+
+export { Input };

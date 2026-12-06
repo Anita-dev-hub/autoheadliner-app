@@ -1,8 +1,20 @@
-import { useForm } from "react-hook-form";
+
+import React, { useMemo, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Minus, Plus } from "lucide-react";
-import CustomButton from "@/components/CustomButton";
-import CustomInput from "@/components/CustomInput";
+import { ChevronDown, Minus, Plus, Check, X } from "lucide-react-native";
+
 import ImageUploader from "@/components/ImageUploader";
 import { formatEuro, formatPrice, pluralizeUnit } from "@/lib/format";
 import { requestSchema } from "@/lib/validation";
@@ -23,165 +35,639 @@ const EMPTY = {
   image_url: "",
 };
 
-export default function RequestForm({ initialValues, services = [], onSubmit, submitLabel = "Изпрати запитване" }) {
+function FormField({
+  control,
+  name,
+  label,
+  placeholder,
+  error,
+  multiline = false,
+  keyboardType = "default",
+  maxLength,
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+
+      <Controller
+        control={control}
+        name={name}
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextInput
+            value={value ?? ""}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder={placeholder}
+            placeholderTextColor="rgba(255,255,255,0.3)"
+            keyboardType={keyboardType}
+            multiline={multiline}
+            maxLength={maxLength}
+            textAlignVertical={multiline ? "top" : "center"}
+            autoCapitalize={name === "phone" ? "none" : "sentences"}
+            style={[
+              styles.input,
+              multiline && styles.textarea,
+              error && styles.inputError,
+            ]}
+          />
+        )}
+      />
+
+      {error ? (
+        <Text style={styles.errorText}>{error}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ServiceSelector({
+  services,
+  value,
+  onChange,
+  error,
+}) {
+  const [visible, setVisible] = useState(false);
+
+  const selectedService = services.find(
+    (service) => service.id === value
+  );
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>Вид услуга</Text>
+
+      <Pressable
+        onPress={() => setVisible(true)}
+        style={[
+          styles.selectButton,
+          error && styles.inputError,
+        ]}
+        accessibilityRole="button"
+      >
+        <Text
+          style={[
+            styles.selectText,
+            !selectedService && styles.placeholder,
+          ]}
+        >
+          {selectedService?.name || "Изберете услуга"}
+        </Text>
+        <ChevronDown size={18} color="#D6A75C" />
+      </Pressable>
+
+      {error ? (
+        <Text style={styles.errorText}>{error}</Text>
+      ) : null}
+
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                Изберете услуга
+              </Text>
+
+              <Pressable
+                onPress={() => setVisible(false)}
+                hitSlop={10}
+              >
+                <X size={22} color="#E8DDCB" />
+              </Pressable>
+            </View>
+
+            <ScrollView>
+              {services.map((service) => {
+                const isSelected = service.id === value;
+                const hasPrice =
+                  service.unit_label &&
+                  Number(service.starting_price) > 0;
+
+                return (
+                  <Pressable
+                    key={service.id}
+                    onPress={() => {
+                      onChange(service.id);
+                      setVisible(false);
+                    }}
+                    style={styles.serviceOption}
+                  >
+                    <View style={styles.serviceOptionText}>
+                      <Text style={styles.serviceName}>
+                        {service.name}
+                      </Text>
+
+                      {hasPrice ? (
+                        <Text style={styles.servicePrice}>
+                          {formatPrice(
+                            service.starting_price,
+                            service.unit_label
+                          )}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {isSelected ? (
+                      <Check size={19} color="#D6A75C" />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+
+              {services.length === 0 ? (
+                <Text style={styles.emptyServices}>
+                  Няма налични услуги.
+                </Text>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+export default function RequestForm({
+  initialValues,
+  services = [],
+  onSubmit,
+  submitLabel = "Изпрати запитване",
+}) {
+  const [image, setImage] = useState(
+    initialValues?.image_url ?? ""
+  );
+
+  const safeServices = Array.isArray(services)
+    ? services
+    : [];
+
   const {
-    register,
+    control,
     handleSubmit,
     watch,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(requestSchema),
-    defaultValues: { ...EMPTY, ...initialValues },
+    defaultValues: {
+      ...EMPTY,
+      ...initialValues,
+    },
   });
 
-  const image = watch("image_url");
   const serviceId = watch("service_id");
   const quantity = watch("quantity");
 
-  const selected = services.find((service) => service.id === serviceId);
-  const unit = selected?.unit_label || "";
-  const unitPrice = Number(selected?.starting_price) || 0;
+  const selectedService = useMemo(
+    () =>
+      safeServices.find(
+        (service) => service.id === serviceId
+      ),
+    [safeServices, serviceId]
+  );
+
+  const unit = selectedService?.unit_label || "";
+  const unitPrice =
+    Number(selectedService?.starting_price) || 0;
+
   const isPerUnit = Boolean(unit) && unitPrice > 0;
 
-  const quantityValue = Number(quantity);
-  const qty = Number.isFinite(quantityValue) ? Math.min(MAX_QUANTITY, Math.max(1, Math.trunc(quantityValue))) : 1;
+  const quantityNumber = Number(quantity);
+  const qty = Number.isFinite(quantityNumber)
+    ? Math.min(
+        MAX_QUANTITY,
+        Math.max(1, Math.trunc(quantityNumber))
+      )
+    : 1;
 
   const changeQuantity = (next) => {
-    setValue("quantity", String(Math.min(MAX_QUANTITY, Math.max(1, next))), { shouldValidate: true });
+    const nextValue = Math.min(
+      MAX_QUANTITY,
+      Math.max(1, next)
+    );
+
+    setValue("quantity", String(nextValue), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
   };
 
+  const handleImageChange = (url) => {
+    setImage(url);
+
+    setValue("image_url", url ?? "", {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  };
+
+  const submitForm = handleSubmit(async (values) => {
+    await onSubmit({
+      ...values,
+      image_url: image || values.image_url || "",
+    });
+  });
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 px-5 pb-44 pt-1" noValidate>
-      <input type="hidden" {...register("quantity")} />
-
-      <CustomInput
-        label="Име и фамилия"
-        placeholder="Мария Иванова"
-        autoComplete="name"
-        error={errors.customer_name?.message}
-        {...register("customer_name")}
-      />
-      <CustomInput
-        label="Телефон"
-        placeholder="+359 88 123 4567"
-        inputMode="tel"
-        autoComplete="tel"
-        error={errors.phone?.message}
-        {...register("phone")}
-      />
-
-      <div className="grid grid-cols-2 gap-3">
-        <CustomInput
-          label="Марка"
-          placeholder="BMW"
-          error={errors.car_brand?.message}
-          {...register("car_brand")}
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.form}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <FormField
+          control={control}
+          name="customer_name"
+          label="Име и фамилия"
+          placeholder="Мария Иванова"
+          error={errors.customer_name?.message}
         />
-        <CustomInput
-          label="Модел"
-          placeholder="520d"
-          error={errors.car_model?.message}
-          {...register("car_model")}
+
+        <FormField
+          control={control}
+          name="phone"
+          label="Телефон"
+          placeholder="+359 88 123 4567"
+          keyboardType="phone-pad"
+          error={errors.phone?.message}
         />
-      </div>
 
-      <CustomInput
-        label="Година на производство"
-        placeholder="2014"
-        inputMode="numeric"
-        maxLength={4}
-        error={errors.manufacturing_year?.message}
-        {...register("manufacturing_year")}
-      />
+        <View style={styles.row}>
+          <View style={styles.halfField}>
+            <FormField
+              control={control}
+              name="car_brand"
+              label="Марка"
+              placeholder="BMW"
+              error={errors.car_brand?.message}
+            />
+          </View>
 
-      <CustomInput label="Вид услуга" as="select" error={errors.service_id?.message} {...register("service_id")}>
-        <option value="">Изберете услуга</option>
-        {services.map((service) => (
-          <option key={service.id} value={service.id}>
-            {service.unit_label && Number(service.starting_price) > 0
-              ? `${service.name} — ${formatPrice(service.starting_price, service.unit_label)}`
-              : service.name}
-          </option>
-        ))}
-      </CustomInput>
+          <View style={styles.halfField}>
+            <FormField
+              control={control}
+              name="car_model"
+              label="Модел"
+              placeholder="520d"
+              error={errors.car_model?.message}
+            />
+          </View>
+        </View>
 
-      {isPerUnit && (
-        <div className="rounded-3xl border border-gold/25 bg-gold/[0.06] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[10.5px] uppercase tracking-[0.18em] text-gold/80">Брой {pluralizeUnit(unit)}</p>
-              <p className="mt-1 text-[11.5px] text-beige/60">{formatPrice(unitPrice, unit)}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => changeQuantity(qty - 1)}
-                disabled={qty <= 1}
-                aria-label="Намали броя"
-                className="tap flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-beige disabled:opacity-40"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <span className="w-8 text-center font-display text-[20px] text-white">{qty}</span>
-              <button
-                type="button"
-                onClick={() => changeQuantity(qty + 1)}
-                disabled={qty >= MAX_QUANTITY}
-                aria-label="Увеличи броя"
-                className="tap flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-beige disabled:opacity-40"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
-            <span className="text-[11.5px] text-white/50">
-              Крайна сума ({qty} × {formatEuro(unitPrice)})
-            </span>
-            <span className="text-[15px] font-semibold text-gold">{formatEuro(qty * unitPrice)}</span>
-          </div>
-          <p className="mt-2 text-[10.5px] leading-relaxed text-white/35">
-            Ориентировъчна сума. Уточнява се при оглед на автомобила.
-          </p>
-        </div>
-      )}
+        <FormField
+          control={control}
+          name="manufacturing_year"
+          label="Година на производство"
+          placeholder="2014"
+          keyboardType="numeric"
+          maxLength={4}
+          error={errors.manufacturing_year?.message}
+        />
 
-      <CustomInput
-        label="Предпочитан плат или материал"
-        placeholder="Алкантара, светъл бежов нюанс"
-        error={errors.material?.message}
-        {...register("material")}
-      />
+        <Controller
+          control={control}
+          name="service_id"
+          render={({ field: { value, onChange } }) => (
+            <ServiceSelector
+              services={safeServices}
+              value={value}
+              onChange={onChange}
+              error={errors.service_id?.message}
+            />
+          )}
+        />
 
-      <CustomInput
-        label="Описание"
-        as="textarea"
-        placeholder="Опишете състоянието на тавана и какво желаете да се направи."
-        error={errors.description?.message}
-        {...register("description")}
-      />
+        {isPerUnit ? (
+          <View style={styles.quantityCard}>
+            <View style={styles.quantityHeader}>
+              <View>
+                <Text style={styles.quantityLabel}>
+                  Брой {pluralizeUnit(unit)}
+                </Text>
+                <Text style={styles.unitPrice}>
+                  {formatPrice(unitPrice, unit)}
+                </Text>
+              </View>
 
-      <CustomInput
-        label="Предпочитана дата"
-        type="date"
-        className="[color-scheme:dark]"
-        error={errors.appointment_date?.message}
-        {...register("appointment_date")}
-      />
+              <View style={styles.quantityControls}>
+                <Pressable
+                  onPress={() => changeQuantity(qty - 1)}
+                  disabled={qty <= 1}
+                  style={[
+                    styles.quantityButton,
+                    qty <= 1 && styles.disabledButton,
+                  ]}
+                  accessibilityLabel="Намали броя"
+                >
+                  <Minus size={16} color="#E8DDCB" />
+                </Pressable>
 
-      <ImageUploader
-        label="Снимка на автомобилния таван"
-        value={image}
-        onChange={(url) => setValue("image_url", url, { shouldValidate: true })}
-        hint="Снимката се съхранява частно и се вижда само от вас и от работилницата."
-      />
+                <Text style={styles.quantityValue}>
+                  {qty}
+                </Text>
 
-      <div className="pt-2">
-        <CustomButton type="submit" size="lg" fullWidth loading={isSubmitting} disabled={isSubmitting}>
-          {submitLabel}
-        </CustomButton>
-      </div>
-    </form>
+                <Pressable
+                  onPress={() => changeQuantity(qty + 1)}
+                  disabled={qty >= MAX_QUANTITY}
+                  style={[
+                    styles.quantityButton,
+                    qty >= MAX_QUANTITY && styles.disabledButton,
+                  ]}
+                  accessibilityLabel="Увеличи броя"
+                >
+                  <Plus size={16} color="#E8DDCB" />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>
+                Крайна сума ({qty} × {formatEuro(unitPrice)})
+              </Text>
+
+              <Text style={styles.totalPrice}>
+                {formatEuro(qty * unitPrice)}
+              </Text>
+            </View>
+
+            <Text style={styles.priceNote}>
+              Ориентировъчна сума. Уточнява се при оглед на автомобила.
+            </Text>
+          </View>
+        ) : null}
+
+        <FormField
+          control={control}
+          name="material"
+          label="Предпочитан плат или материал"
+          placeholder="Алкантара, светъл бежов нюанс"
+          error={errors.material?.message}
+        />
+
+        <FormField
+          control={control}
+          name="description"
+          label="Описание"
+          placeholder="Опишете състоянието на тавана и какво желаете да се направи."
+          multiline
+          error={errors.description?.message}
+        />
+
+        <FormField
+          control={control}
+          name="appointment_date"
+          label="Предпочитана дата"
+          placeholder="ГГГГ-ММ-ДД"
+          error={errors.appointment_date?.message}
+        />
+
+        <Controller
+          control={control}
+          name="image_url"
+          render={({ field: { value } }) => (
+            <ImageUploader
+              label="Снимка на автомобилния таван"
+              value={value || image}
+              onChange={handleImageChange}
+              hint="Снимката се съхранява частно и се вижда само от вас и от работилницата."
+            />
+          )}
+        />
+
+        {errors.image_url?.message ? (
+          <Text style={styles.errorText}>
+            {errors.image_url.message}
+          </Text>
+        ) : null}
+
+        <Pressable
+          onPress={submitForm}
+          disabled={isSubmitting}
+          style={[
+            styles.submitButton,
+            isSubmitting && styles.submitDisabled,
+          ]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.submitButtonText}>
+            {isSubmitting ? "Изпращане..." : submitLabel}
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  form: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 44,
+    gap: 16,
+  },
+  field: {
+    gap: 7,
+  },
+  label: {
+    color: "#E8DDCB",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  input: {
+    minHeight: 48,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+    paddingHorizontal: 14,
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  textarea: {
+    minHeight: 110,
+    paddingTop: 12,
+  },
+  inputError: {
+    borderColor: "#D66B6B",
+  },
+  errorText: {
+    color: "#E58A8A",
+    fontSize: 11,
+  },
+  row: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  halfField: {
+    flex: 1,
+  },
+  selectButton: {
+    minHeight: 48,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  selectText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  placeholder: {
+    color: "rgba(255,255,255,0.3)",
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.7)",
+  },
+  modalContent: {
+    maxHeight: "75%",
+    backgroundColor: "#1E2126",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingBottom: 16,
+  },
+  modalTitle: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  serviceOption: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(255,255,255,0.1)",
+    paddingVertical: 10,
+  },
+  serviceOptionText: {
+    flex: 1,
+    gap: 4,
+  },
+  serviceName: {
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  servicePrice: {
+    color: "#D6A75C",
+    fontSize: 12,
+  },
+  emptyServices: {
+    color: "rgba(255,255,255,0.5)",
+    paddingVertical: 20,
+    textAlign: "center",
+  },
+  quantityCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "rgba(214,167,92,0.25)",
+    backgroundColor: "rgba(214,167,92,0.06)",
+    padding: 16,
+  },
+  quantityHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  quantityLabel: {
+    color: "rgba(214,167,92,0.8)",
+    fontSize: 10.5,
+    textTransform: "uppercase",
+    letterSpacing: 1.5,
+  },
+  unitPrice: {
+    color: "rgba(232,221,203,0.6)",
+    fontSize: 11.5,
+    marginTop: 5,
+  },
+  quantityControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  quantityButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disabledButton: {
+    opacity: 0.4,
+  },
+  quantityValue: {
+    width: 28,
+    textAlign: "center",
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "300",
+  },
+  totalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.1)",
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  totalLabel: {
+    flex: 1,
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 11,
+  },
+  totalPrice: {
+    color: "#D6A75C",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  priceNote: {
+    color: "rgba(255,255,255,0.35)",
+    fontSize: 10.5,
+    lineHeight: 16,
+    marginTop: 8,
+  },
+  submitButton: {
+    minHeight: 52,
+    borderRadius: 28,
+    backgroundColor: "#D6A75C",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  submitDisabled: {
+    opacity: 0.55,
+  },
+  submitButtonText: {
+    color: "#0D0F12",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+});

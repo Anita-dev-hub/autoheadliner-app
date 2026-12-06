@@ -1,146 +1,281 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Images, Pencil, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { Images, Pencil, Plus, Trash2 } from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import PullToRefresh from "@/components/PullToRefresh";
-import LoadingIndicator from "@/components/LoadingIndicator";
 import EmptyState from "@/components/EmptyState";
 import CustomButton from "@/components/CustomButton";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import ProjectEditor from "@/components/admin/ProjectEditor";
-import { Image } from "@/components/ui/image";
-import useAsync from "@/hooks/useAsync";
-import { createProject, deleteProject, listPortfolio, updateProject } from "@/lib/api";
 import { formatDateShort } from "@/lib/format";
 
-export const Route = createFileRoute("/_authed/admin/portfolio")({
-  component: ManagePortfolioPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  card: "#171A1F",
+  border: "rgba(255,255,255,0.08)",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.48)",
+  gold: "#D6A75C",
+  danger: "#E0A1A1",
+};
 
-function ManagePortfolioPage() {
-  const { data, loading, error, refresh, reload } = useAsync(() => listPortfolio());
+function mapProjectFromDatabase(project) {
+  return {
+    ...project,
+    car_brand: project.vehicle_make ?? "",
+    car_model: project.vehicle_model ?? "",
+    manufacturing_year: project.vehicle_year ?? "",
+    service_type: project.title ?? "",
+    material: project.materials ?? "",
+    completed_at: project.completed_at ?? "",
+  };
+}
+
+function mapProjectToDatabase(values) {
+  return {
+    title: values.service_type || `${values.car_brand || ""} ${values.car_model || ""}`.trim(),
+    description: values.description || null,
+    vehicle_make: values.car_brand || null,
+    vehicle_model: values.car_model || null,
+    vehicle_year: values.manufacturing_year
+      ? Number(values.manufacturing_year)
+      : null,
+    materials: values.material || null,
+    completed_at: values.completed_at || null,
+    before_image_url: values.before_image_url || null,
+    after_image_url: values.after_image_url || null,
+  };
+}
+
+export default function ManagePortfolioPage() {
+  const router = useRouter();
+
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
   const [editor, setEditor] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const save = async (values) => {
-    const payload = {
-      car_brand: values.car_brand,
-      car_model: values.car_model,
-      manufacturing_year: values.manufacturing_year ? Number(values.manufacturing_year) : null,
-      service_type: values.service_type,
-      material: values.material,
-      description: values.description,
-      completed_at: values.completed_at || "",
-      before_image_url: values.before_image_url,
-      after_image_url: values.after_image_url,
-    };
+  const loadProjects = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    setError("");
+
     try {
-      if (editor?.id) await updateProject(editor.id, payload);
-      else await createProject(payload);
-      toast.success(editor?.id ? "Проектът е обновен." : "Проектът е добавен.");
+      const { data, error: queryError } = await supabase
+        .from("portfolio_projects")
+        .select("*")
+        .order("sort_order", { ascending: true })
+        .order("completed_at", { ascending: false });
+
+      if (queryError) throw queryError;
+
+      setProjects((data || []).map(mapProjectFromDatabase));
+    } catch (err) {
+      setError(err?.message || "Портфолиото не може да бъде заредено.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
+
+  const save = async (values) => {
+    const payload = mapProjectToDatabase(values);
+
+    try {
+      if (editor?.id) {
+        const { error: updateError } = await supabase
+          .from("portfolio_projects")
+          .update(payload)
+          .eq("id", editor.id);
+
+        if (updateError) throw updateError;
+      } else {
+        const { error: insertError } = await supabase
+          .from("portfolio_projects")
+          .insert(payload);
+
+        if (insertError) throw insertError;
+      }
+
       setEditor(null);
-      await reload();
-    } catch (e) {
-      toast.error(e?.message || "Проектът не беше запазен.");
+      await loadProjects();
+    } catch (err) {
+      setError(err?.message || "Проектът не беше запазен.");
     }
   };
 
   const remove = async () => {
+    if (!toDelete?.id) return;
+
     setBusy(true);
+
     try {
-      await deleteProject(toDelete.id);
-      toast.success("Проектът е изтрит.");
+      const { error: deleteError } = await supabase
+        .from("portfolio_projects")
+        .delete()
+        .eq("id", toDelete.id);
+
+      if (deleteError) throw deleteError;
+
       setToDelete(null);
-      await reload();
-    } catch (e) {
-      toast.error(e?.message || "Проектът не беше изтрит.");
+      await loadProjects();
+    } catch (err) {
+      setError(err?.message || "Проектът не беше изтрит.");
     } finally {
       setBusy(false);
     }
   };
 
+  const renderProject = (project) => {
+    const imageUri =
+      project.after_image_url || project.before_image_url || project.image_url;
+
+    return (
+      <View key={project.id} style={styles.projectCard}>
+        <View style={styles.projectHeader}>
+          <View style={styles.thumbnail}>
+            {imageUri ? (
+              <Image
+                source={{ uri: imageUri }}
+                style={styles.thumbnailImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <Images size={24} color={COLORS.muted} />
+            )}
+          </View>
+
+          <View style={styles.projectInfo}>
+            <Text style={styles.projectName} numberOfLines={1}>
+              {[project.car_brand, project.car_model].filter(Boolean).join(" ")}
+            </Text>
+
+            <Text style={styles.projectMeta} numberOfLines={1}>
+              {[
+                project.manufacturing_year,
+                project.material,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Няма допълнителни данни"}
+            </Text>
+
+            <Text style={styles.projectDate}>
+              {project.completed_at
+                ? formatDateShort(project.completed_at)
+                : "Без дата"}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.actions}>
+          <View style={styles.actionButton}>
+            <CustomButton
+              size="sm"
+              variant="soft"
+              icon={Pencil}
+              onPress={() => setEditor(project)}
+            >
+              Редакция
+            </CustomButton>
+          </View>
+
+          <View style={styles.actionButton}>
+            <CustomButton
+              size="sm"
+              variant="soft"
+              icon={Trash2}
+              onPress={() => setToDelete(project)}
+            >
+              Изтрий
+            </CustomButton>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   return (
-    <div>
+    <View style={styles.container}>
       <PageHeader
         title="Портфолио"
         subtitle="Администрация"
         back
         action={
-          <button
-            type="button"
-            onClick={() => setEditor({})}
-            className="tap flex h-9 items-center gap-1 rounded-full bg-gold px-3.5 text-[11.5px] font-semibold text-charcoal"
+          <Pressable
+            onPress={() => setEditor({})}
+            style={styles.addButton}
+            accessibilityRole="button"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Нов
-          </button>
+            <Plus size={16} color="#17130D" />
+            <Text style={styles.addButtonText}>Нов</Text>
+          </Pressable>
         }
       />
 
-      <PullToRefresh onRefresh={refresh}>
-        {loading ? (
-          <LoadingIndicator />
-        ) : error ? (
-          <div className="px-5 pt-6 text-center text-[12.5px] text-white/50">{error}</div>
-        ) : !data?.length ? (
-          <div className="pt-6">
-            <EmptyState
-              icon={Images}
-              title="Портфолиото е празно"
-              description="Качете реален завършен проект със снимки преди и след."
-              action={<CustomButton onClick={() => setEditor({})}>Добави проект</CustomButton>}
-            />
-          </div>
-        ) : (
-          <div className="space-y-2.5 px-5 pt-4">
-            {data.map((project) => (
-              <div key={project.id} className="rounded-3xl border border-white/[0.07] bg-white/[0.025] p-3">
-                <div className="flex gap-3">
-                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-graphite">
-                    {(project.after_image_url || project.before_image_url) && (
-                      <Image
-                        src={project.after_image_url || project.before_image_url}
-                        alt={project.car_model}
-                        fittingType="fill"
-                        className="absolute inset-0 h-full w-full"
-                      />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold text-white">
-                      {project.car_brand} {project.car_model}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-white/40">
-                      {[project.manufacturing_year, project.material].filter(Boolean).join(" · ")}
-                    </p>
-                    <p className="mt-0.5 text-[10.5px] text-white/25">{formatDateShort(project.completed_at)}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <CustomButton size="sm" variant="soft" className="flex-1" icon={Pencil} onClick={() => setEditor(project)}>
-                    Редакция
-                  </CustomButton>
-                  <CustomButton
-                    size="sm"
-                    variant="soft"
-                    className="flex-1 text-[#e0a1a1]"
-                    icon={Trash2}
-                    onClick={() => setToDelete(project)}
-                  >
-                    Изтрий
-                  </CustomButton>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </PullToRefresh>
-
-      {editor && (
-        <ProjectEditor project={editor.id ? editor : null} onClose={() => setEditor(null)} onSave={save} />
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.gold} />
+        </View>
+      ) : error && projects.length === 0 ? (
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorText}>{error}</Text>
+          <CustomButton onPress={() => loadProjects()} variant="outline">
+            Опитай отново
+          </CustomButton>
+        </View>
+      ) : projects.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyContainer}
+          refreshControl={undefined}
+        >
+          <EmptyState
+            icon={Images}
+            title="Портфолиото е празно"
+            description="Добави реален завършен проект със снимки преди и след."
+            action={
+              <CustomButton onPress={() => setEditor({})}>
+                Добави проект
+              </CustomButton>
+            }
+          />
+        </ScrollView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.list}
+          refreshing={refreshing}
+          onScrollBeginDrag={() => {}}
+        >
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {projects.map(renderProject)}
+        </ScrollView>
       )}
+
+      {editor ? (
+        <ProjectEditor
+          project={editor.id ? editor : null}
+          onClose={() => setEditor(null)}
+          onSave={save}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={!!toDelete}
@@ -152,6 +287,108 @@ function ManagePortfolioPage() {
         onConfirm={remove}
         onCancel={() => setToDelete(null)}
       />
-    </div>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  list: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  projectCard: {
+    padding: 12,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "rgba(255,255,255,0.025)",
+  },
+  projectHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  thumbnail: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: COLORS.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  thumbnailImage: {
+    width: "100%",
+    height: "100%",
+  },
+  projectInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  projectName: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  projectMeta: {
+    marginTop: 4,
+    color: COLORS.muted,
+    fontSize: 11,
+  },
+  projectDate: {
+    marginTop: 4,
+    color: "rgba(255,255,255,0.28)",
+    fontSize: 10,
+  },
+  actions: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+  },
+  actionButton: {
+    flex: 1,
+  },
+  addButton: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: COLORS.gold,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  addButtonText: {
+    color: "#17130D",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  emptyContainer: {
+    flexGrow: 1,
+    paddingTop: 24,
+  },
+  errorContainer: {
+    flex: 1,
+    padding: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+  },
+  errorText: {
+    color: COLORS.danger,
+    fontSize: 12,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+});

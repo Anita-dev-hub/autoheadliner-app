@@ -1,72 +1,214 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import LoadingIndicator from "@/components/LoadingIndicator";
 import RequestForm from "@/components/requests/RequestForm";
-import useAsync from "@/hooks/useAsync";
-import { createRequest, listServices } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 
-export const Route = createFileRoute("/_authed/requests/new")({
-  validateSearch: (search) => ({
-    serviceId: typeof search.serviceId === "string" ? search.serviceId : undefined,
-  }),
-  component: NewRequestPage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  gold: "#D6A75C",
+  muted: "rgba(255,255,255,0.5)",
+  danger: "#E0A1A1",
+};
 
-function NewRequestPage() {
+export default function NewRequestPage() {
   const { user } = useAuth();
-  const { serviceId } = Route.useSearch();
-  const navigate = useNavigate();
-  const { data: services, loading } = useAsync(() => listServices());
+  const router = useRouter();
+  const params = useLocalSearchParams();
+
+  const serviceId =
+    typeof params.serviceId === "string" ? params.serviceId : "";
+
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadServices = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from("services")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true });
+
+      if (queryError) throw queryError;
+
+      setServices(data || []);
+    } catch (err) {
+      setError(err?.message || "Услугите не могат да бъдат заредени.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadServices();
+  }, [loadServices]);
 
   const handleSubmit = async (values) => {
+    if (saving) return;
+
+    setError("");
+
+    if (!user?.id) {
+      setError("Трябва да влезете в профила си, за да изпратите заявка.");
+      return;
+    }
+
+    const service = services.find(
+      (item) => item.id === values.service_id
+    );
+
+    if (!service) {
+      setError("Моля, изберете валидна услуга.");
+      return;
+    }
+
+    const unitPrice =
+      service.starting_price != null
+        ? Number(service.starting_price)
+        : null;
+
+    const hasUnitPrice =
+      unitPrice !== null && Number.isFinite(unitPrice);
+
+    const isPerUnit = Boolean(service.unit_label) && hasUnitPrice;
+
+    const quantity = isPerUnit
+      ? Math.max(1, Number(values.quantity) || 1)
+      : 1;
+
+    const requestData = {
+      created_by_id: user.id,
+      customer_name: values.customer_name?.trim() || "",
+      phone: values.phone?.trim() || "",
+      vehicle_make: values.car_brand?.trim() || "",
+      vehicle_model: values.car_model?.trim() || "",
+      vehicle_year: values.manufacturing_year
+        ? Number(values.manufacturing_year)
+        : null,
+      service_id: service.id,
+      service_name: service.name,
+      quantity,
+      unit_price: hasUnitPrice ? unitPrice : null,
+      total_price: hasUnitPrice ? unitPrice * quantity : null,
+      materials: values.material || "",
+      description: values.description || "",
+      preferred_date: values.appointment_date || null,
+      image_url: values.image_url || null,
+      status: "new",
+    };
+
+    setSaving(true);
+
     try {
-      const service = services?.find((s) => s.id === values.service_id);
-      const unitPrice = Number(service?.starting_price) || null;
-      const isPerUnit = Boolean(service?.unit_label) && Boolean(unitPrice);
-      const quantity = isPerUnit ? Math.max(1, Number(values.quantity) || 1) : 1;
-      const created = await createRequest({
-        customer_name: values.customer_name,
-        phone: values.phone,
-        car_brand: values.car_brand,
-        car_model: values.car_model,
-        manufacturing_year: Number(values.manufacturing_year),
-        service_id: values.service_id,
-        service_name: service?.name || "",
-        quantity,
-        unit_price: unitPrice,
-        price_unit: service?.unit_label || "",
-        total_price: unitPrice ? unitPrice * quantity : null,
-        material: values.material,
-        description: values.description,
-        appointment_date: values.appointment_date || "",
-        image_url: values.image_url || "",
-        status: "new",
-      });
-      toast.success("Заявката е изпратена успешно.");
-      navigate({ to: "/requests/$requestId", params: { requestId: created.id } });
-    } catch (e) {
-      toast.error(e?.message || "Заявката не беше изпратена. Опитайте отново.");
+      const { data, error: insertError } = await supabase
+        .from("service_requests")
+        .insert(requestData)
+        .select()
+        .single();
+
+      if (insertError) throw insertError;
+
+      router.replace(`/requests/${data.id}`);
+    } catch (err) {
+      setError(
+        err?.message ||
+          "Заявката не беше изпратена. Опитайте отново."
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <div>
-      <PageHeader title="Нова заявка" subtitle="Опишете автомобила и услугата" back />
+    <View style={styles.container}>
+      <PageHeader
+        title="Нова заявка"
+        subtitle="Опишете автомобила и услугата"
+        back
+      />
+
       {loading ? (
-        <LoadingIndicator label="Зареждане на услугите" />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.gold} />
+          <Text style={styles.loadingText}>
+            Зареждане на услугите...
+          </Text>
+        </View>
+      ) : error && services.length === 0 ? (
+        <View style={styles.center}>
+          <Text style={styles.errorText}>{error}</Text>
+          <Text style={styles.retry} onPress={loadServices}>
+            Опитай отново
+          </Text>
+        </View>
       ) : (
-        <RequestForm
-          services={services || []}
-          initialValues={{
-            customer_name: user?.full_name || "",
-            phone: user?.phone || "",
-            service_id: serviceId || "",
-          }}
-          onSubmit={handleSubmit}
-        />
+        <View style={styles.formContainer}>
+          {error ? (
+            <Text style={styles.errorText}>{error}</Text>
+          ) : null}
+
+          <RequestForm
+            services={services}
+            initialValues={{
+              customer_name: user?.full_name || "",
+              phone: user?.phone || "",
+              service_id: serviceId,
+            }}
+            onSubmit={handleSubmit}
+            disabled={saving}
+            submitLabel={saving ? "Изпращане..." : "Изпрати заявката"}
+          />
+        </View>
       )}
-    </div>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 14,
+  },
+  loadingText: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  errorText: {
+    color: COLORS.danger,
+    fontSize: 12,
+    textAlign: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  retry: {
+    color: COLORS.gold,
+    fontSize: 13,
+    fontWeight: "600",
+    padding: 10,
+  },
+  formContainer: {
+    flex: 1,
+  },
+});

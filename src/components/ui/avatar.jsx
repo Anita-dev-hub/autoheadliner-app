@@ -1,35 +1,109 @@
-"use client"
 
-import * as React from "react"
-import * as AvatarPrimitive from "@radix-ui/react-avatar"
+import React, { useState } from "react";
+import {
+  Image,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-import { cn } from "@/lib/utils"
+function Avatar({ children, style, size = 40, ...props }) {
+  return (
+    <View
+      {...props}
+      style={[
+        styles.avatar,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
 
-const Avatar = React.forwardRef(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Root
-    ref={ref}
-    className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
-    {...props} />
-))
-Avatar.displayName = AvatarPrimitive.Root.displayName
+function AvatarImage({
+  source,
+  src,
+  style,
+  onError,
+  ...props
+}) {
+  const [hasError, setHasError] = useState(false);
 
-const AvatarImage = React.forwardRef(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Image
-    ref={ref}
-    className={cn("aspect-square h-full w-full", className)}
-    {...props} />
-))
-AvatarImage.displayName = AvatarPrimitive.Image.displayName
+  const imageSource =
+    source || (src ? { uri: src } : null);
 
-const AvatarFallback = React.forwardRef(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Fallback
-    ref={ref}
-    className={cn(
-      "flex h-full w-full items-center justify-center rounded-full bg-muted",
-      className
-    )}
-    {...props} />
-))
-AvatarFallback.displayName = AvatarPrimitive.Fallback.displayName
+  if (!imageSource || hasError) {
+    return null;
+  }
 
-export { Avatar, AvatarImage, AvatarFallback }
+  return (
+    <Image
+      {...props}
+      source={imageSource}
+      style={[styles.image, style]}
+      resizeMode="cover"
+      onError={(event) => {
+        setHasError(true);
+        onError?.(event);
+      }}
+    />
+  );
+}
+
+function AvatarFallback({
+  children,
+  style,
+  textStyle,
+  ...props
+}) {
+  return (
+    <View
+      {...props}
+      style={[styles.fallback, style]}
+    >
+      {typeof children === "string" ||
+      typeof children === "number" ? (
+        <Text style={[styles.fallbackText, textStyle]}>
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  avatar: {
+    position: "relative",
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    backgroundColor: "#30343B",
+  },
+  image: {
+    width: "100%",
+    height: "100%",
+  },
+  fallback: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#30343B",
+    borderRadius: 999,
+  },
+  fallbackText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+});
+
+export { Avatar, AvatarImage, AvatarFallback };

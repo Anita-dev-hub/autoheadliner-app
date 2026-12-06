@@ -1,34 +1,73 @@
-import * as React from "react"
-import { cva } from "class-variance-authority";
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import { StyleSheet, Text } from "react-native";
 
-const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-  {
-    variants: {
-      variant: {
-        default:
-          "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80",
-        secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        destructive:
-          "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
-        outline: "text-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
+const BADGE_VARIANTS = {
+  default: {
+    backgroundColor: "#D6A75C",
+    borderColor: "#D6A75C",
+    color: "#17191D",
+  },
+  secondary: {
+    backgroundColor: "#30343B",
+    borderColor: "#30343B",
+    color: "#FFFFFF",
+  },
+  destructive: {
+    backgroundColor: "#8F343B",
+    borderColor: "#8F343B",
+    color: "#FFFFFF",
+  },
+  outline: {
+    backgroundColor: "transparent",
+    borderColor: "#555B65",
+    color: "#FFFFFF",
+  },
+};
 
 function Badge({
-  className,
-  variant,
+  children,
+  variant = "default",
+  style,
+  textStyle,
   ...props
 }) {
-  return (<div className={cn(badgeVariants({ variant }), className)} {...props} />);
+  const colors = BADGE_VARIANTS[variant] || BADGE_VARIANTS.default;
+
+  return (
+    <Text
+      {...props}
+      style={[
+        styles.badge,
+        {
+          backgroundColor: colors.backgroundColor,
+          borderColor: colors.borderColor,
+          color: colors.color,
+        },
+        style,
+        textStyle,
+      ]}
+    >
+      {children}
+    </Text>
+  );
 }
 
-export { Badge, badgeVariants }
+const styles = StyleSheet.create({
+  badge: {
+    alignSelf: "flex-start",
+    overflow: "hidden",
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 17,
+    textAlignVertical: "center",
+  },
+});
+
+const badgeVariants = BADGE_VARIANTS;
+
+export { Badge, badgeVariants };

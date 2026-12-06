@@ -1,16 +1,37 @@
-import * as React from "react"
-import * as LabelPrimitive from "@radix-ui/react-label"
-import { cva } from "class-variance-authority";
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import { Text, StyleSheet } from "react-native";
 
-const labelVariants = cva(
-  "text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-)
+const Label = React.forwardRef(
+  ({ children, style, disabled = false, ...props }, ref) => {
+    return (
+      <Text
+        ref={ref}
+        {...props}
+        style={[
+          styles.label,
+          disabled && styles.disabled,
+          style,
+        ]}
+      >
+        {children}
+      </Text>
+    );
+  }
+);
 
-const Label = React.forwardRef(({ className, ...props }, ref) => (
-  <LabelPrimitive.Root ref={ref} className={cn(labelVariants(), className)} {...props} />
-))
-Label.displayName = LabelPrimitive.Root.displayName
+Label.displayName = "Label";
 
-export { Label }
+const styles = StyleSheet.create({
+  label: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "500",
+    lineHeight: 20,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+});
+
+export { Label };

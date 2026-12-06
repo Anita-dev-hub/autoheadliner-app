@@ -1,141 +1,359 @@
-import * as React from "react"
-import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
-import { Check, ChevronRight, Circle } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
 
-const ContextMenu = ContextMenuPrimitive.Root
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const ContextMenuTrigger = ContextMenuPrimitive.Trigger
+import {
+  Check,
+  ChevronRight,
+  Circle,
+} from "lucide-react-native";
 
-const ContextMenuGroup = ContextMenuPrimitive.Group
+const ContextMenuContext = createContext(null);
 
-const ContextMenuPortal = ContextMenuPrimitive.Portal
+function ContextMenu({ children }) {
+  const [visible, setVisible] = useState(false);
 
-const ContextMenuSub = ContextMenuPrimitive.Sub
-
-const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup
-
-const ContextMenuSubTrigger = React.forwardRef(({ className, inset, children, ...props }, ref) => (
-  <ContextMenuPrimitive.SubTrigger
-    ref={ref}
-    className={cn(
-      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground",
-      inset && "pl-8",
-      className
-    )}
-    {...props}>
-    {children}
-    <ChevronRight className="ml-auto h-4 w-4" />
-  </ContextMenuPrimitive.SubTrigger>
-))
-ContextMenuSubTrigger.displayName = ContextMenuPrimitive.SubTrigger.displayName
-
-const ContextMenuSubContent = React.forwardRef(({ className, ...props }, ref) => (
-  <ContextMenuPrimitive.SubContent
-    ref={ref}
-    className={cn(
-      "z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-      className
-    )}
-    {...props} />
-))
-ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName
-
-const ContextMenuContent = React.forwardRef(({ className, ...props }, ref) => (
-  <ContextMenuPrimitive.Portal>
-    <ContextMenuPrimitive.Content
-      ref={ref}
-      className={cn(
-        "z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        className
-      )}
-      {...props} />
-  </ContextMenuPrimitive.Portal>
-))
-ContextMenuContent.displayName = ContextMenuPrimitive.Content.displayName
-
-const ContextMenuItem = React.forwardRef(({ className, inset, ...props }, ref) => (
-  <ContextMenuPrimitive.Item
-    ref={ref}
-    className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      inset && "pl-8",
-      className
-    )}
-    {...props} />
-))
-ContextMenuItem.displayName = ContextMenuPrimitive.Item.displayName
-
-const ContextMenuCheckboxItem = React.forwardRef(({ className, children, checked, ...props }, ref) => (
-  <ContextMenuPrimitive.CheckboxItem
-    ref={ref}
-    className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      className
-    )}
-    checked={checked}
-    {...props}>
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <ContextMenuPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </ContextMenuPrimitive.ItemIndicator>
-    </span>
-    {children}
-  </ContextMenuPrimitive.CheckboxItem>
-))
-ContextMenuCheckboxItem.displayName =
-  ContextMenuPrimitive.CheckboxItem.displayName
-
-const ContextMenuRadioItem = React.forwardRef(({ className, children, ...props }, ref) => (
-  <ContextMenuPrimitive.RadioItem
-    ref={ref}
-    className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      className
-    )}
-    {...props}>
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <ContextMenuPrimitive.ItemIndicator>
-        <Circle className="h-4 w-4 fill-current" />
-      </ContextMenuPrimitive.ItemIndicator>
-    </span>
-    {children}
-  </ContextMenuPrimitive.RadioItem>
-))
-ContextMenuRadioItem.displayName = ContextMenuPrimitive.RadioItem.displayName
-
-const ContextMenuLabel = React.forwardRef(({ className, inset, ...props }, ref) => (
-  <ContextMenuPrimitive.Label
-    ref={ref}
-    className={cn(
-      "px-2 py-1.5 text-sm font-semibold text-foreground",
-      inset && "pl-8",
-      className
-    )}
-    {...props} />
-))
-ContextMenuLabel.displayName = ContextMenuPrimitive.Label.displayName
-
-const ContextMenuSeparator = React.forwardRef(({ className, ...props }, ref) => (
-  <ContextMenuPrimitive.Separator
-    ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-border", className)}
-    {...props} />
-))
-ContextMenuSeparator.displayName = ContextMenuPrimitive.Separator.displayName
-
-const ContextMenuShortcut = ({
-  className,
-  ...props
-}) => {
   return (
-    (<span
-      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
-      {...props} />)
+    <ContextMenuContext.Provider
+      value={{ visible, setVisible }}
+    >
+      <View>{children}</View>
+    </ContextMenuContext.Provider>
   );
 }
-ContextMenuShortcut.displayName = "ContextMenuShortcut"
+
+function ContextMenuTrigger({ children, onLongPress, style }) {
+  const context = useContext(ContextMenuContext);
+
+  if (!context) {
+    throw new Error("ContextMenuTrigger must be inside ContextMenu.");
+  }
+
+  return (
+    <Pressable
+      onLongPress={(event) => {
+        onLongPress?.(event);
+        context.setVisible(true);
+      }}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function ContextMenuContent({ children, style }) {
+  const context = useContext(ContextMenuContext);
+
+  if (!context) {
+    throw new Error("ContextMenuContent must be inside ContextMenu.");
+  }
+
+  return (
+    <Modal
+      visible={context.visible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => context.setVisible(false)}
+    >
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => context.setVisible(false)}
+      >
+        <Pressable
+          style={[styles.menu, style]}
+          onPress={(event) => event.stopPropagation()}
+        >
+          {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function ContextMenuItem({
+  children,
+  onSelect,
+  disabled = false,
+  inset = false,
+  style,
+}) {
+  const context = useContext(ContextMenuContext);
+
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => {
+        onSelect?.();
+        context?.setVisible(false);
+      }}
+      style={({ pressed }) => [
+        styles.item,
+        inset && styles.inset,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      {typeof children === "string" ||
+      typeof children === "number" ? (
+        <Text style={styles.itemText}>{children}</Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
+
+function ContextMenuCheckboxItem({
+  children,
+  checked = false,
+  onCheckedChange,
+  disabled = false,
+  style,
+}) {
+  const context = useContext(ContextMenuContext);
+
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => {
+        onCheckedChange?.(!checked);
+      }}
+      style={({ pressed }) => [
+        styles.item,
+        styles.indentedItem,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      <View style={styles.indicator}>
+        {checked ? <Check size={16} color="#D6A75C" /> : null}
+      </View>
+
+      <View style={styles.itemContent}>
+        {typeof children === "string" ||
+        typeof children === "number" ? (
+          <Text style={styles.itemText}>{children}</Text>
+        ) : (
+          children
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+const RadioGroupContext = createContext(null);
+
+function ContextMenuRadioGroup({
+  children,
+  value,
+  onValueChange,
+}) {
+  return (
+    <RadioGroupContext.Provider
+      value={{ value, onValueChange }}
+    >
+      <View>{children}</View>
+    </RadioGroupContext.Provider>
+  );
+}
+
+function ContextMenuRadioItem({
+  children,
+  value,
+  disabled = false,
+  style,
+}) {
+  const radio = useContext(RadioGroupContext);
+
+  const selected = radio?.value === value;
+
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => radio?.onValueChange?.(value)}
+      style={({ pressed }) => [
+        styles.item,
+        styles.indentedItem,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      <View style={styles.indicator}>
+        {selected ? (
+          <Circle
+            size={11}
+            fill="#D6A75C"
+            color="#D6A75C"
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.itemContent}>
+        {typeof children === "string" ||
+        typeof children === "number" ? (
+          <Text style={styles.itemText}>{children}</Text>
+        ) : (
+          children
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+function ContextMenuLabel({ children, inset = false, style }) {
+  return (
+    <View style={[styles.labelContainer, inset && styles.inset, style]}>
+      {typeof children === "string" ||
+      typeof children === "number" ? (
+        <Text style={styles.label}>{children}</Text>
+      ) : (
+        children
+      )}
+    </View>
+  );
+}
+
+function ContextMenuSeparator({ style }) {
+  return <View style={[styles.separator, style]} />;
+}
+
+function ContextMenuShortcut({ children, style }) {
+  return (
+    <Text style={[styles.shortcut, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function ContextMenuGroup({ children, style }) {
+  return <View style={style}>{children}</View>;
+}
+
+function ContextMenuPortal({ children }) {
+  return <>{children}</>;
+}
+
+function ContextMenuSub({ children }) {
+  return <View>{children}</View>;
+}
+
+function ContextMenuSubTrigger({ children, inset = false, style }) {
+  return (
+    <View style={[styles.item, inset && styles.inset, style]}>
+      <View style={styles.itemContent}>
+        {typeof children === "string" ||
+        typeof children === "number" ? (
+          <Text style={styles.itemText}>{children}</Text>
+        ) : (
+          children
+        )}
+      </View>
+      <ChevronRight size={16} color="#9297A1" />
+    </View>
+  );
+}
+
+function ContextMenuSubContent({ children, style }) {
+  return (
+    <View style={[styles.subContent, style]}>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  menu: {
+    width: "100%",
+    maxWidth: 320,
+    padding: 5,
+    borderRadius: 9,
+    backgroundColor: "#202329",
+    borderWidth: 1,
+    borderColor: "#454951",
+    elevation: 8,
+  },
+  item: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 5,
+    gap: 9,
+  },
+  itemContent: {
+    flex: 1,
+  },
+  itemText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  indentedItem: {
+    paddingLeft: 8,
+  },
+  inset: {
+    paddingLeft: 28,
+  },
+  indicator: {
+    width: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressed: {
+    backgroundColor: "#343840",
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+  labelContainer: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  label: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  separator: {
+    height: 1,
+    backgroundColor: "#454951",
+    marginVertical: 4,
+  },
+  shortcut: {
+    marginLeft: "auto",
+    color: "#9297A1",
+    fontSize: 11,
+    letterSpacing: 1,
+  },
+  subContent: {
+    marginLeft: 16,
+    paddingLeft: 8,
+    borderLeftWidth: 1,
+    borderLeftColor: "#454951",
+  },
+});
 
 export {
   ContextMenu,
@@ -153,4 +371,5 @@ export {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuRadioGroup,
-}
+};
+

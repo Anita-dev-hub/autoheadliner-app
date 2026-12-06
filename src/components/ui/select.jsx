@@ -1,111 +1,321 @@
-"use client"
 
-import * as React from "react"
-import * as SelectPrimitive from "@radix-ui/react-select"
-import { Check, ChevronDown, ChevronUp } from "lucide-react"
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react-native";
 
-import { cn } from "@/lib/utils"
+const SelectContext = createContext(null);
 
-const Select = SelectPrimitive.Root
+function Select({
+  children,
+  value,
+  defaultValue,
+  onValueChange,
+  disabled = false,
+}) {
+  const [internalValue, setInternalValue] = useState(defaultValue);
+  const [open, setOpen] = useState(false);
 
-const SelectGroup = SelectPrimitive.Group
+  const isControlled = value !== undefined;
+  const selectedValue = isControlled ? value : internalValue;
 
-const SelectValue = SelectPrimitive.Value
+  const selectValue = (nextValue) => {
+    if (!isControlled) {
+      setInternalValue(nextValue);
+    }
+    onValueChange?.(nextValue);
+    setOpen(false);
+  };
 
-const SelectTrigger = React.forwardRef(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
-      className
-    )}
-    {...props}>
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 opacity-50" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-))
-SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
+  return (
+    <SelectContext.Provider
+      value={{
+        value: selectedValue,
+        open,
+        setOpen,
+        selectValue,
+        disabled,
+      }}
+    >
+      {children}
+    </SelectContext.Provider>
+  );
+}
 
-const SelectScrollUpButton = React.forwardRef(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollUpButton
-    ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1", className)}
-    {...props}>
-    <ChevronUp className="h-4 w-4" />
-  </SelectPrimitive.ScrollUpButton>
-))
-SelectScrollUpButton.displayName = SelectPrimitive.ScrollUpButton.displayName
+function SelectGroup({ children, style }) {
+  return <View style={style}>{children}</View>;
+}
 
-const SelectScrollDownButton = React.forwardRef(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollDownButton
-    ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1", className)}
-    {...props}>
-    <ChevronDown className="h-4 w-4" />
-  </SelectPrimitive.ScrollDownButton>
-))
-SelectScrollDownButton.displayName =
-  SelectPrimitive.ScrollDownButton.displayName
+function SelectValue({ placeholder, children, style }) {
+  const context = useContext(SelectContext);
 
-const SelectContent = React.forwardRef(({ className, children, position = "popper", ...props }, ref) => (
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content
-      ref={ref}
-      className={cn(
-        "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        position === "popper" &&
-          "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
-        className
+  if (!context) {
+    throw new Error("SelectValue must be used inside Select.");
+  }
+
+  const selectedLabel = context.labels?.[context.value];
+
+  return (
+    <Text style={[styles.valueText, style]} numberOfLines={1}>
+      {children ?? selectedLabel ?? placeholder ?? "Избери"}
+    </Text>
+  );
+}
+
+function SelectTrigger({
+  children,
+  style,
+  disabled = false,
+  placeholder,
+}) {
+  const context = useContext(SelectContext);
+
+  if (!context) {
+    throw new Error("SelectTrigger must be used inside Select.");
+  }
+
+  const isDisabled = disabled || context.disabled;
+
+  return (
+    <Pressable
+      onPress={() => context.setOpen(true)}
+      disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{
+        expanded: context.open,
+        disabled: isDisabled,
+      }}
+      style={({ pressed }) => [
+        styles.trigger,
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
+        style,
+      ]}
+    >
+      {typeof children === "string" ? (
+        <Text style={styles.valueText} numberOfLines={1}>
+          {children}
+        </Text>
+      ) : (
+        <View style={styles.triggerContent}>
+          {children ?? (
+            <Text style={styles.placeholder}>
+              {placeholder ?? "Избери"}
+            </Text>
+          )}
+        </View>
       )}
-      position={position}
-      {...props}>
-      <SelectScrollUpButton />
-      <SelectPrimitive.Viewport
-        className={cn("p-1", position === "popper" &&
-          "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]")}>
+      <ChevronDown size={17} color="#9CA3AF" />
+    </Pressable>
+  );
+}
+
+function SelectContent({
+  children,
+  style,
+  position,
+}) {
+  const context = useContext(SelectContext);
+
+  if (!context) {
+    throw new Error("SelectContent must be used inside Select.");
+  }
+
+  return (
+    <Modal
+      visible={context.open}
+      transparent
+      animationType="fade"
+      onRequestClose={() => context.setOpen(false)}
+    >
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => context.setOpen(false)}
+      >
+        <Pressable
+          style={[styles.content, style]}
+          onPress={(event) => event.stopPropagation()}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator
+          >
+            {children}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function SelectScrollUpButton({ onPress, style }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.scrollButton, style]}>
+      <ChevronUp size={16} color="#D6A75C" />
+    </Pressable>
+  );
+}
+
+function SelectScrollDownButton({ onPress, style }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.scrollButton, style]}>
+      <ChevronDown size={16} color="#D6A75C" />
+    </Pressable>
+  );
+}
+
+function SelectLabel({ children, style }) {
+  return (
+    <Text style={[styles.label, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function SelectItem({
+  children,
+  value,
+  disabled = false,
+  style,
+  textStyle,
+}) {
+  const context = useContext(SelectContext);
+
+  if (!context) {
+    throw new Error("SelectItem must be used inside Select.");
+  }
+
+  const isSelected = context.value === value;
+  const isDisabled = disabled || context.disabled;
+
+  return (
+    <Pressable
+      onPress={() => context.selectValue(value)}
+      disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{
+        selected: isSelected,
+        disabled: isDisabled,
+      }}
+      style={({ pressed }) => [
+        styles.item,
+        isSelected && styles.selectedItem,
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
+        style,
+      ]}
+    >
+      <Text style={[styles.itemText, textStyle]}>
         {children}
-      </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-))
-SelectContent.displayName = SelectPrimitive.Content.displayName
+      </Text>
+      {isSelected && <Check size={17} color="#D6A75C" />}
+    </Pressable>
+  );
+}
 
-const SelectLabel = React.forwardRef(({ className, ...props }, ref) => (
-  <SelectPrimitive.Label
-    ref={ref}
-    className={cn("px-2 py-1.5 text-sm font-semibold", className)}
-    {...props} />
-))
-SelectLabel.displayName = SelectPrimitive.Label.displayName
+function SelectSeparator({ style }) {
+  return <View style={[styles.separator, style]} />;
+}
 
-const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Item
-    ref={ref}
-    className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      className
-    )}
-    {...props}>
-    <span className="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
-    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-  </SelectPrimitive.Item>
-))
-SelectItem.displayName = SelectPrimitive.Item.displayName
-
-const SelectSeparator = React.forwardRef(({ className, ...props }, ref) => (
-  <SelectPrimitive.Separator
-    ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-muted", className)}
-    {...props} />
-))
-SelectSeparator.displayName = SelectPrimitive.Separator.displayName
+const styles = StyleSheet.create({
+  trigger: {
+    minHeight: 40,
+    width: "100%",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#454A52",
+    backgroundColor: "#171A1F",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  triggerContent: {
+    flex: 1,
+  },
+  valueText: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  placeholder: {
+    color: "#9CA3AF",
+    fontSize: 14,
+  },
+  backdrop: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  content: {
+    width: "100%",
+    maxWidth: 420,
+    maxHeight: "70%",
+    alignSelf: "center",
+    padding: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#34383F",
+    backgroundColor: "#171A1F",
+  },
+  item: {
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  selectedItem: {
+    backgroundColor: "#29241D",
+  },
+  itemText: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+  label: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: "#D6A75C",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  separator: {
+    height: 1,
+    marginVertical: 5,
+    backgroundColor: "#34383F",
+  },
+  scrollButton: {
+    alignItems: "center",
+    paddingVertical: 5,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+});
 
 export {
   Select,
@@ -118,4 +328,4 @@ export {
   SelectSeparator,
   SelectScrollUpButton,
   SelectScrollDownButton,
-}
+};

@@ -1,39 +1,47 @@
-"use client";
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { Controller, FormProvider, useFormContext } from "react-hook-form";
 
-import { cn } from "@/lib/utils"
-import { Label } from "@/components/ui/label"
+import React, { createContext, useContext, useId } from "react";
+import {
+  Controller,
+  FormProvider,
+  useFormContext,
+} from "react-hook-form";
 
-const Form = FormProvider
+import { View, Text, StyleSheet } from "react-native";
 
-const FormFieldContext = React.createContext({})
+const Form = FormProvider;
 
-const FormField = (
-  {
-    ...props
-  }
-) => {
+const FormFieldContext = createContext(null);
+const FormItemContext = createContext(null);
+
+function FormField({ name, ...props }) {
   return (
-    (<FormFieldContext.Provider value={{ name: props.name }}>
-      <Controller {...props} />
-    </FormFieldContext.Provider>)
+    <FormFieldContext.Provider value={{ name }}>
+      <Controller name={name} {...props} />
+    </FormFieldContext.Provider>
   );
 }
 
-const useFormField = () => {
-  const fieldContext = React.useContext(FormFieldContext)
-  const itemContext = React.useContext(FormItemContext)
-  const { getFieldState, formState } = useFormContext()
-
-  const fieldState = getFieldState(fieldContext.name, formState)
+function useFormField() {
+  const fieldContext = useContext(FormFieldContext);
+  const itemContext = useContext(FormItemContext);
 
   if (!fieldContext) {
-    throw new Error("useFormField should be used within <FormField>")
+    throw new Error("useFormField must be used inside FormField.");
   }
 
-  const { id } = itemContext
+  if (!itemContext) {
+    throw new Error("useFormField must be used inside FormItem.");
+  }
+
+  const formContext = useFormContext();
+
+  if (!formContext) {
+    throw new Error("Form components must be inside Form.");
+  }
+
+  const { getFieldState, formState } = formContext;
+  const fieldState = getFieldState(fieldContext.name, formState);
+  const { id } = itemContext;
 
   return {
     id,
@@ -42,85 +50,95 @@ const useFormField = () => {
     formDescriptionId: `${id}-form-item-description`,
     formMessageId: `${id}-form-item-message`,
     ...fieldState,
-  }
+  };
 }
 
-const FormItemContext = React.createContext({})
-
-const FormItem = React.forwardRef(({ className, ...props }, ref) => {
-  const id = React.useId()
+function FormItem({ children, style }) {
+  const id = useId();
 
   return (
-    (<FormItemContext.Provider value={{ id }}>
-      <div ref={ref} className={cn("space-y-2", className)} {...props} />
-    </FormItemContext.Provider>)
+    <FormItemContext.Provider value={{ id }}>
+      <View style={[styles.item, style]}>
+        {children}
+      </View>
+    </FormItemContext.Provider>
   );
-})
-FormItem.displayName = "FormItem"
+}
 
-const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
-  const { error, formItemId } = useFormField()
+function FormLabel({ children, style, ...props }) {
+  const { error } = useFormField();
 
   return (
-    (<Label
-      ref={ref}
-      className={cn(error && "text-destructive", className)}
-      htmlFor={formItemId}
-      {...props} />)
+    <Text
+      {...props}
+      style={[
+        styles.label,
+        error && styles.errorText,
+        style,
+      ]}
+    >
+      {children}
+    </Text>
   );
-})
-FormLabel.displayName = "FormLabel"
+}
 
-const FormControl = React.forwardRef(({ ...props }, ref) => {
-  const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
+function FormControl({ children }) {
+  const { error } = useFormField();
 
-  return (
-    (<Slot
-      ref={ref}
-      id={formItemId}
-      aria-describedby={
-        !error
-          ? `${formDescriptionId}`
-          : `${formDescriptionId} ${formMessageId}`
-      }
-      aria-invalid={!!error}
-      {...props} />)
-  );
-})
-FormControl.displayName = "FormControl"
-
-const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
-  const { formDescriptionId } = useFormField()
-
-  return (
-    (<p
-      ref={ref}
-      id={formDescriptionId}
-      className={cn("text-[0.8rem] text-muted-foreground", className)}
-      {...props} />)
-  );
-})
-FormDescription.displayName = "FormDescription"
-
-const FormMessage = React.forwardRef(({ className, children, ...props }, ref) => {
-  const { error, formMessageId } = useFormField()
-  const body = error ? String(error?.message) : children
-
-  if (!body) {
-    return null
+  if (typeof children === "function") {
+    return children({ error });
   }
 
+  return <>{children}</>;
+}
+
+function FormDescription({ children, style }) {
+  useFormField();
+
   return (
-    (<p
-      ref={ref}
-      id={formMessageId}
-      className={cn("text-[0.8rem] font-medium text-destructive", className)}
-      {...props}>
-      {body}
-    </p>)
+    <Text style={[styles.description, style]}>
+      {children}
+    </Text>
   );
-})
-FormMessage.displayName = "FormMessage"
+}
+
+function FormMessage({ children, style }) {
+  const { error } = useFormField();
+  const message = error?.message
+    ? String(error.message)
+    : children;
+
+  if (!message) return null;
+
+  return (
+    <Text style={[styles.message, style]}>
+      {message}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  item: {
+    gap: 8,
+  },
+  label: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  description: {
+    color: "#9297A1",
+    fontSize: 13,
+  },
+  message: {
+    color: "#EF4444",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  errorText: {
+    color: "#EF4444",
+  },
+});
 
 export {
   useFormField,
@@ -131,4 +149,4 @@ export {
   FormDescription,
   FormMessage,
   FormField,
-}
+};

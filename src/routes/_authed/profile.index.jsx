@@ -1,17 +1,38 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { ChevronRight, ClipboardList, LogOut, Pencil, ShieldCheck } from "lucide-react";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import {
+  ChevronRight,
+  ClipboardList,
+  LogOut,
+  Pencil,
+  ShieldCheck,
+} from "lucide-react-native";
+
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
 import CustomButton from "@/components/CustomButton";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { Image } from "@/components/ui/image";
-import useAsync from "@/hooks/useAsync";
-import { getMyStats } from "@/lib/api";
+import { getMyStats } from "@/services/services";
 import { useAuth } from "@/lib/AuthContext";
 
-export const Route = createFileRoute("/_authed/profile/")({
-  component: ProfilePage,
-});
+const COLORS = {
+  background: "#0D0F12",
+  card: "#171A1F",
+  border: "rgba(255,255,255,0.07)",
+  text: "#FFFFFF",
+  muted: "rgba(255,255,255,0.4)",
+  gold: "#D6A75C",
+};
 
 function initials(name) {
   return (name || "AR")
@@ -23,112 +44,196 @@ function initials(name) {
     .toUpperCase();
 }
 
-function ProfilePage() {
+function ProfileMenuItem({ icon: Icon, label, onPress, isLast = false }) {
+  return (
+    <>
+      <Pressable
+        onPress={onPress}
+        style={styles.menuItem}
+        accessibilityRole="button"
+      >
+        <View style={styles.menuLabel}>
+          <Icon size={17} color={COLORS.gold} />
+          <Text style={styles.menuText}>{label}</Text>
+        </View>
+        <ChevronRight size={17} color="rgba(255,255,255,0.25)" />
+      </Pressable>
+      {!isLast ? <View style={styles.divider} /> : null}
+    </>
+  );
+}
+
+export default function ProfilePage() {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const router = useRouter();
+
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { data: stats } = useAsync(() => (user?.id ? getMyStats(user.id) : { total: 0, completed: 0 }));
+  const [stats, setStats] = useState({ total: 0, completed: 0 });
+  const [statsLoading, setStatsLoading] = useState(true);
+
+  const isAdmin = user?.role === "admin";
+
+  const loadStats = useCallback(async () => {
+    if (!user?.id) {
+      setStats({ total: 0, completed: 0 });
+      setStatsLoading(false);
+      return;
+    }
+
+    setStatsLoading(true);
+
+    try {
+      const result = await getMyStats(user.id);
+
+      setStats({
+        total: Number(result?.total || 0),
+        completed: Number(result?.completed || 0),
+      });
+    } catch (error) {
+      console.warn("Profile statistics could not be loaded:", error);
+      setStats({ total: 0, completed: 0 });
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
 
   const handleLogout = async () => {
+    if (busy) return;
+
     setBusy(true);
+
     try {
       await logout();
-      navigate({ to: "/login", replace: true });
+      setConfirmOpen(false);
+      router.replace("/login");
+    } catch (error) {
+      console.warn("Logout failed:", error);
     } finally {
       setBusy(false);
     }
   };
 
-  const isAdmin = user?.role === "admin";
-
   return (
-    <div className="fade-up">
-      <PageHeader title="Профил" subtitle="Лични данни и активност" />
+    <View style={styles.container}>
+      <PageHeader
+        title="Профил"
+        subtitle="Лични данни и активност"
+      />
 
-      <div className="px-5 pt-4">
-        <div className="rounded-[28px] border border-white/[0.07] bg-[linear-gradient(160deg,rgba(197,164,109,0.12),rgba(255,255,255,0.02))] p-5">
-          <div className="flex items-center gap-4">
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border border-gold/30 bg-graphite">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.profileCard}>
+          <View style={styles.userRow}>
+            <View style={styles.avatar}>
               {user?.avatar_url ? (
-                <Image src={user.avatar_url} alt={user.full_name} fittingType="fill" className="absolute inset-0 h-full w-full" />
+                <Image
+                  source={{ uri: user.avatar_url }}
+                  style={styles.avatarImage}
+                  resizeMode="cover"
+                  accessibilityLabel={user?.full_name || "Профилна снимка"}
+                />
               ) : (
-                <span className="flex h-full w-full items-center justify-center font-display text-xl text-gold">
+                <Text style={styles.initials}>
                   {initials(user?.full_name)}
-                </span>
+                </Text>
               )}
-            </div>
-            <div className="min-w-0">
-              <p className="truncate font-display text-[23px] leading-tight text-white">
+            </View>
+
+            <View style={styles.userInfo}>
+              <Text style={styles.userName} numberOfLines={2}>
                 {user?.full_name || "Клиент AutoRoof"}
-              </p>
-              <p className="truncate text-[11.5px] text-white/40">{user?.email}</p>
-              {isAdmin && (
-                <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[9.5px] uppercase tracking-[0.14em] text-gold">
-                  <ShieldCheck className="h-2.5 w-2.5" />
-                  Администратор
-                </span>
+              </Text>
+
+              <Text style={styles.email} numberOfLines={1}>
+                {user?.email || ""}
+              </Text>
+
+              {isAdmin ? (
+                <View style={styles.adminBadge}>
+                  <ShieldCheck size={12} color={COLORS.gold} />
+                  <Text style={styles.adminBadgeText}>
+                    Администратор
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statCard}>
+              {statsLoading ? (
+                <ActivityIndicator color={COLORS.gold} />
+              ) : (
+                <Text style={styles.statNumber}>{stats.total}</Text>
               )}
-            </div>
-          </div>
+              <Text style={styles.statLabel}>Заявки</Text>
+            </View>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-white/[0.07] bg-black/20 px-4 py-3">
-              <p className="font-display text-2xl text-white">{stats?.total ?? 0}</p>
-              <p className="text-[10px] uppercase tracking-[0.14em] text-white/35">Заявки</p>
-            </div>
-            <div className="rounded-2xl border border-white/[0.07] bg-black/20 px-4 py-3">
-              <p className="font-display text-2xl text-gold">{stats?.completed ?? 0}</p>
-              <p className="text-[10px] uppercase tracking-[0.14em] text-white/35">Завършени</p>
-            </div>
-          </div>
-        </div>
+            <View style={styles.statCard}>
+              {statsLoading ? (
+                <ActivityIndicator color={COLORS.gold} />
+              ) : (
+                <Text style={styles.completedNumber}>
+                  {stats.completed}
+                </Text>
+              )}
+              <Text style={styles.statLabel}>Завършени</Text>
+            </View>
+          </View>
+        </View>
 
-        <div className="mt-4 space-y-1.5">
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/30">Телефон</p>
-            <p className="mt-0.5 text-[13px] text-white/80">{user?.phone || "Не е въведен"}</p>
-          </div>
-        </div>
+        <View style={styles.phoneCard}>
+          <Text style={styles.sectionLabel}>Телефон</Text>
+          <Text style={styles.phoneValue}>
+            {user?.phone || "Не е въведен"}
+          </Text>
+        </View>
 
-        <div className="mt-5 overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.02]">
-          <Link to="/requests" className="tap flex items-center justify-between px-5 py-4">
-            <span className="flex items-center gap-3 text-[13px] text-white/85">
-              <ClipboardList className="h-4 w-4 text-gold" />
-              Моите заявки
-            </span>
-            <ChevronRight className="h-4 w-4 text-white/25" />
-          </Link>
-          <div className="h-px bg-white/[0.06]" />
-          <Link to="/profile/edit" className="tap flex items-center justify-between px-5 py-4">
-            <span className="flex items-center gap-3 text-[13px] text-white/85">
-              <Pencil className="h-4 w-4 text-gold" />
-              Редактирай профила
-            </span>
-            <ChevronRight className="h-4 w-4 text-white/25" />
-          </Link>
-          {isAdmin && (
-            <>
-              <div className="h-px bg-white/[0.06]" />
-              <Link to="/admin" className="tap flex items-center justify-between px-5 py-4">
-                <span className="flex items-center gap-3 text-[13px] text-white/85">
-                  <ShieldCheck className="h-4 w-4 text-gold" />
-                  Административен панел
-                </span>
-                <ChevronRight className="h-4 w-4 text-white/25" />
-              </Link>
-            </>
-          )}
-        </div>
+        <View style={styles.menuCard}>
+          <ProfileMenuItem
+            icon={ClipboardList}
+            label="Моите заявки"
+            onPress={() => router.push("/requests")}
+          />
 
-        <div className="mt-6">
-          <CustomButton variant="soft" size="lg" fullWidth icon={LogOut} onClick={() => setConfirmOpen(true)}>
+          <ProfileMenuItem
+            icon={Pencil}
+            label="Редактирай профила"
+            onPress={() => router.push("/profile/edit")}
+          />
+
+          {isAdmin ? (
+            <ProfileMenuItem
+              icon={ShieldCheck}
+              label="Административен панел"
+              onPress={() => router.push("/admin")}
+              isLast
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.logoutContainer}>
+          <CustomButton
+            variant="soft"
+            size="lg"
+            fullWidth
+            icon={LogOut}
+            onPress={() => setConfirmOpen(true)}
+            disabled={busy}
+          >
             Изход
           </CustomButton>
-        </div>
+        </View>
 
-        <p className="mt-6 text-center text-[10px] uppercase tracking-[0.28em] text-white/20">AutoRoof</p>
-      </div>
+        <Text style={styles.brand}>AUTOROOF</Text>
+      </ScrollView>
 
       <ConfirmDialog
         open={confirmOpen}
@@ -137,8 +242,178 @@ function ProfilePage() {
         confirmLabel="Изход"
         loading={busy}
         onConfirm={handleLogout}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => {
+          if (!busy) setConfirmOpen(false);
+        }}
       />
-    </div>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 48,
+  },
+  profileCard: {
+    padding: 20,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+  },
+  userRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 15,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(214,167,92,0.35)",
+    backgroundColor: "#20242A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+  },
+  initials: {
+    color: COLORS.gold,
+    fontSize: 21,
+    fontWeight: "600",
+  },
+  userInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  userName: {
+    color: COLORS.text,
+    fontSize: 21,
+    fontWeight: "600",
+  },
+  email: {
+    marginTop: 4,
+    color: COLORS.muted,
+    fontSize: 11.5,
+  },
+  adminBadge: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(214,167,92,0.3)",
+    backgroundColor: "rgba(214,167,92,0.08)",
+  },
+  adminBadgeText: {
+    color: COLORS.gold,
+    fontSize: 9.5,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 20,
+  },
+  statCard: {
+    flex: 1,
+    minHeight: 76,
+    justifyContent: "center",
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "rgba(0,0,0,0.2)",
+  },
+  statNumber: {
+    color: COLORS.text,
+    fontSize: 25,
+    fontWeight: "600",
+  },
+  completedNumber: {
+    color: COLORS.gold,
+    fontSize: 25,
+    fontWeight: "600",
+  },
+  statLabel: {
+    marginTop: 3,
+    color: "rgba(255,255,255,0.4)",
+    fontSize: 10,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  phoneCard: {
+    marginTop: 14,
+    padding: 16,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "rgba(255,255,255,0.02)",
+  },
+  sectionLabel: {
+    color: "rgba(255,255,255,0.35)",
+    fontSize: 10,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  phoneValue: {
+    marginTop: 5,
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 13,
+  },
+  menuCard: {
+    marginTop: 20,
+    overflow: "hidden",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "rgba(255,255,255,0.02)",
+  },
+  menuItem: {
+    minHeight: 57,
+    paddingHorizontal: 19,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  menuLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  menuText: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 13,
+  },
+  divider: {
+    height: 1,
+    marginHorizontal: 18,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  logoutContainer: {
+    marginTop: 24,
+  },
+  brand: {
+    marginTop: 25,
+    color: "rgba(255,255,255,0.2)",
+    textAlign: "center",
+    fontSize: 10,
+    letterSpacing: 4,
+  },
+});

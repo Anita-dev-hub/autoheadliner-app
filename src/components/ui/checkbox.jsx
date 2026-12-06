@@ -1,22 +1,86 @@
-import * as React from "react"
-import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
-import { Check } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import React, { useState } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Check } from "lucide-react-native";
 
-const Checkbox = React.forwardRef(({ className, ...props }, ref) => (
-  <CheckboxPrimitive.Root
-    ref={ref}
-    className={cn(
-      "peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
-      className
-    )}
-    {...props}>
-    <CheckboxPrimitive.Indicator className={cn("flex items-center justify-center text-current")}>
-      <Check className="h-4 w-4" />
-    </CheckboxPrimitive.Indicator>
-  </CheckboxPrimitive.Root>
-))
-Checkbox.displayName = CheckboxPrimitive.Root.displayName
+function Checkbox({
+  checked,
+  defaultChecked = false,
+  onCheckedChange,
+  onChange,
+  disabled = false,
+  style,
+  size = 20,
+  ...props
+}) {
+  const [internalChecked, setInternalChecked] = useState(defaultChecked);
 
-export { Checkbox }
+  const isControlled = checked !== undefined;
+  const isChecked = isControlled ? checked : internalChecked;
+
+  const handlePress = () => {
+    if (disabled) return;
+
+    const nextValue = !isChecked;
+
+    if (!isControlled) {
+      setInternalChecked(nextValue);
+    }
+
+    onCheckedChange?.(nextValue);
+    onChange?.(nextValue);
+  };
+
+  return (
+    <Pressable
+      {...props}
+      accessibilityRole="checkbox"
+      accessibilityState={{
+        checked: isChecked,
+        disabled,
+      }}
+      disabled={disabled}
+      onPress={handlePress}
+      style={[
+        styles.container,
+        {
+          width: size,
+          height: size,
+          borderRadius: 4,
+          backgroundColor: isChecked ? "#D6A75C" : "transparent",
+          borderColor: isChecked ? "#D6A75C" : "#777C85",
+          opacity: disabled ? 0.5 : 1,
+        },
+        style,
+      ]}
+    >
+      {isChecked ? (
+        <View style={styles.icon}>
+          <Check
+            size={size * 0.75}
+            color="#17191D"
+            strokeWidth={3}
+          />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  icon: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
+
+export { Checkbox };

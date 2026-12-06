@@ -1,48 +1,180 @@
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { cva } from "class-variance-authority";
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+} from "react-native";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
-        outline:
-          "border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-8",
-        icon: "h-9 w-9",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  }
-)
+const BUTTON_VARIANTS = {
+  default: {
+    backgroundColor: "#D6A75C",
+    borderColor: "#D6A75C",
+    textColor: "#17191D",
+  },
+  destructive: {
+    backgroundColor: "#A33B43",
+    borderColor: "#A33B43",
+    textColor: "#FFFFFF",
+  },
+  outline: {
+    backgroundColor: "transparent",
+    borderColor: "#555B65",
+    textColor: "#FFFFFF",
+  },
+  secondary: {
+    backgroundColor: "#30343B",
+    borderColor: "#30343B",
+    textColor: "#FFFFFF",
+  },
+  ghost: {
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+    textColor: "#FFFFFF",
+  },
+  link: {
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+    textColor: "#D6A75C",
+  },
+};
 
-const Button = React.forwardRef(({ className, variant, size, asChild = false, ...props }, ref) => {
-  const Comp = asChild ? Slot : "button"
+const BUTTON_SIZES = {
+  default: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    fontSize: 14,
+  },
+  sm: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    fontSize: 12,
+  },
+  lg: {
+    minHeight: 44,
+    paddingHorizontal: 28,
+    paddingVertical: 11,
+    fontSize: 14,
+  },
+  icon: {
+    width: 40,
+    height: 40,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    fontSize: 14,
+  },
+};
+
+function renderButtonChildren(children, color, fontSize, textStyle) {
+  return React.Children.map(children, (child) => {
+    if (typeof child === "string" || typeof child === "number") {
+      return (
+        <Text
+          style={[
+            styles.buttonText,
+            { color, fontSize },
+            textStyle,
+          ]}
+        >
+          {child}
+        </Text>
+      );
+    }
+
+    return child;
+  });
+}
+
+function Button({
+  children,
+  variant = "default",
+  size = "default",
+  onPress,
+  disabled = false,
+  loading = false,
+  style,
+  textStyle,
+  accessibilityLabel,
+  ...props
+}) {
+  const colors = BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.default;
+  const dimensions = BUTTON_SIZES[size] || BUTTON_SIZES.default;
+
+  const isDisabled = disabled || loading;
+
   return (
-    (<Comp
-      className={cn(buttonVariants({ variant, size, className }))}
-      ref={ref}
-      {...props} />)
+    <Pressable
+      {...props}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{
+        disabled: isDisabled,
+        busy: loading,
+      }}
+      disabled={isDisabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor: colors.backgroundColor,
+          borderColor: colors.borderColor,
+        },
+        dimensions,
+        variant === "link" && styles.linkButton,
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.textColor} />
+      ) : (
+        renderButtonChildren(
+          children,
+          colors.textColor,
+          dimensions.fontSize,
+          textStyle
+        )
+      )}
+    </Pressable>
   );
-})
-Button.displayName = "Button"
+}
 
-export { Button, buttonVariants }
+const styles = StyleSheet.create({
+  button: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    alignSelf: "flex-start",
+  },
+  buttonText: {
+    fontWeight: "500",
+    textAlign: "center",
+  },
+  linkButton: {
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    minHeight: 0,
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+});
+
+// Запазва имената на вариантите за съвместимост с останалия код.
+const buttonVariants = (options = {}) => ({
+  variant: options.variant || "default",
+  size: options.size || "default",
+});
+
+export { Button, buttonVariants };

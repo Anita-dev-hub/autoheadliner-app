@@ -1,50 +1,103 @@
-import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
 
-const Card = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("rounded-xl border bg-card text-card-foreground shadow", className)}
-    {...props} />
-))
-Card.displayName = "Card"
+function Card({ children, style, ...props }) {
+  return (
+    <View {...props} style={[styles.card, style]}>
+      {children}
+    </View>
+  );
+}
 
-const CardHeader = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-6", className)}
-    {...props} />
-))
-CardHeader.displayName = "CardHeader"
+function CardHeader({ children, style, ...props }) {
+  return (
+    <View {...props} style={[styles.header, style]}>
+      {children}
+    </View>
+  );
+}
 
-const CardTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("font-semibold leading-none tracking-tight", className)}
-    {...props} />
-))
-CardTitle.displayName = "CardTitle"
+function CardTitle({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.title, style]}>
+      {children}
+    </Text>
+  );
+}
 
-const CardDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
-    {...props} />
-))
-CardDescription.displayName = "CardDescription"
+function CardDescription({ children, style, ...props }) {
+  return (
+    <Text {...props} style={[styles.description, style]}>
+      {children}
+    </Text>
+  );
+}
 
-const CardContent = React.forwardRef(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
-))
-CardContent.displayName = "CardContent"
+function CardContent({ children, style, ...props }) {
+  return (
+    <View {...props} style={[styles.content, style]}>
+      {children}
+    </View>
+  );
+}
 
-const CardFooter = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("flex items-center p-6 pt-0", className)}
-    {...props} />
-))
-CardFooter.displayName = "CardFooter"
+function CardFooter({ children, style, ...props }) {
+  return (
+    <View {...props} style={[styles.footer, style]}>
+      {children}
+    </View>
+  );
+}
 
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent }
+const styles = StyleSheet.create({
+  card: {
+    width: "100%",
+    backgroundColor: "#202329",
+    borderWidth: 1,
+    borderColor: "#30343B",
+    borderRadius: 12,
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  header: {
+    flexDirection: "column",
+    padding: 24,
+    paddingBottom: 8,
+    gap: 6,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+    lineHeight: 22,
+  },
+  description: {
+    color: "#A1A1AA",
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  content: {
+    padding: 24,
+  },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    gap: 8,
+  },
+});
+
+export {
+  Card,
+  CardHeader,
+  CardFooter,
+  CardTitle,
+  CardDescription,
+  CardContent,
+};

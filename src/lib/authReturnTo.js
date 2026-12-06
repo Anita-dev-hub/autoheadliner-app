@@ -1,44 +1,112 @@
-const AUTH_PAGES = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 
-export function safeReturnTo(search) {
-  if (typeof window === "undefined") return "/";
-  const params = new URLSearchParams(search ?? window.location.search);
-  return sanitizeReturnTo(params.get("returnTo") || params.get("from_url"));
-}
+const AUTH_PAGES = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+]);
+
+const BLOCKED_PARAMS = new Set([
+  "access_token",
+  "clear_access_token",
+  "app_id",
+  "app_base_url",
+  "functions_version",
+  "from_url",
+  "returnTo",
+]);
 
 export function sanitizeReturnTo(raw) {
-  if (!raw || typeof window === "undefined") return "/";
-  try {
-    const url = new URL(raw, window.location.origin);
-    if (url.origin !== window.location.origin) return "/";
-    // Bootstrap params must never ride through a login round-trip and get
-    // persisted into the fresh session. App-flow params (e.g. the consent ctx) stay.
-    for (const p of ["access_token", "clear_access_token", "app_id", "app_base_url", "functions_version", "from_url", "returnTo"]) {
-      url.searchParams.delete(p);
-    }
-    if (AUTH_PAGES.has(url.pathname.replace(/\/+$/, "") || "/")) return "/";
-    const path = url.pathname + url.search;
-    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return "/";
-    return path;
-  } catch {
+  if (typeof raw !== "string" || !raw.trim()) {
     return "/";
   }
+
+  const value = raw.trim();
+
+  // Разрешаваме само вътрешни пътища, не външни URL адреси.
+  if (
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    value.includes("://")
+  ) {
+    return "/";
+  }
+
+  const queryIndex = value.indexOf("?");
+  const pathname =
+    queryIndex === -1 ? value : value.slice(0, queryIndex);
+
+  const search =
+    queryIndex === -1 ? "" : value.slice(queryIndex + 1);
+
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+
+  if (AUTH_PAGES.has(normalizedPath)) {
+    return "/";
+  }
+
+  const params = new URLSearchParams(search);
+
+  for (const param of BLOCKED_PARAMS) {
+    params.delete(param);
+  }
+
+  const query = params.toString();
+
+  return query
+    ? `${normalizedPath}?${query}`
+    : normalizedPath;
 }
 
-// The current page as a returnTo value: same rules as any other destination, so
-// an auth page or a bootstrap param never becomes the way back.
-export function currentPath() {
-  if (typeof window === "undefined") return "/";
-  return sanitizeReturnTo(window.location.pathname + window.location.search);
+export function safeReturnTo(search) {
+  if (typeof search === "string") {
+    const params = new URLSearchParams(
+      search.startsWith("?") ? search.slice(1) : search
+    );
+
+    return sanitizeReturnTo(
+      params.get("returnTo") || params.get("from_url")
+    );
+  }
+
+  if (search && typeof search === "object") {
+    const value = search.returnTo || search.from_url;
+    return sanitizeReturnTo(
+      Array.isArray(value) ? value[0] : value
+    );
+  }
+
+  return "/";
 }
 
-// The current page as the absolute URL the platform login's from_url expects.
-export function currentUrl() {
-  if (typeof window === "undefined") return "/";
-  return window.location.origin + currentPath();
+export function currentPath(pathname = "/", params = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (BLOCKED_PARAMS.has(key) || value == null) return;
+
+    if (Array.isArray(value)) {
+      value.forEach((item) => query.append(key, String(item)));
+    } else {
+      query.set(key, String(value));
+    }
+  });
+
+  const search = query.toString();
+
+  return sanitizeReturnTo(
+    search ? `${pathname}?${search}` : pathname
+  );
 }
 
-// `search` for a <Link> to an auth page that should come back to `returnTo`.
+// Expo Router използва вътрешни пътища, а не абсолютни browser URL адреси.
+export function currentUrl(pathname = "/", params = {}) {
+  return currentPath(pathname, params);
+}
+
 export function returnToSearch(returnTo) {
-  return returnTo && returnTo !== "/" ? { returnTo } : {};
+  const safePath = sanitizeReturnTo(returnTo);
+
+  return safePath !== "/" ? { returnTo: safePath } : {};
 }

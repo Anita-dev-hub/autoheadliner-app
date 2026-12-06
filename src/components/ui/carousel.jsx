@@ -1,193 +1,401 @@
-import * as React from "react"
-import useEmblaCarousel from "embla-carousel-react";
-import { ArrowLeft, ArrowRight } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-const CarouselContext = React.createContext(null)
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import { ArrowLeft, ArrowRight } from "lucide-react-native";
+
+const CarouselContext = createContext(null);
 
 function useCarousel() {
-  const context = React.useContext(CarouselContext)
+  const context = useContext(CarouselContext);
 
   if (!context) {
-    throw new Error("useCarousel must be used within a <Carousel />")
+    throw new Error("useCarousel must be used within a Carousel.");
   }
 
-  return context
+  return context;
 }
 
-const Carousel = React.forwardRef((
-  {
-    orientation = "horizontal",
-    opts,
-    setApi,
-    plugins,
-    className,
-    children,
-    ...props
-  },
-  ref
-) => {
-  const [carouselRef, api] = useEmblaCarousel({
-    ...opts,
-    axis: orientation === "horizontal" ? "x" : "y",
-  }, plugins)
-  const [canScrollPrev, setCanScrollPrev] = React.useState(false)
-  const [canScrollNext, setCanScrollNext] = React.useState(false)
+function Carousel({
+  orientation = "horizontal",
+  opts,
+  setApi,
+  children,
+  style,
+  ...props
+}) {
+  const scrollRef = useRef(null);
 
-  const onSelect = React.useCallback((api) => {
-    if (!api) {
-      return
+  const isHorizontal =
+    orientation === "horizontal" && opts?.axis !== "y";
+
+  const [viewportSize, setViewportSize] = useState(0);
+  const [contentSize, setContentSize] = useState(0);
+  const [offset, setOffset] = useState(0);
+
+  const maxOffset = Math.max(0, contentSize - viewportSize);
+  const canScrollPrev = offset > 2;
+  const canScrollNext = offset < maxOffset - 2;
+
+  const scrollTo = useCallback(
+    (nextOffset, animated = true) => {
+      const clampedOffset = Math.max(
+        0,
+        Math.min(nextOffset, maxOffset)
+      );
+
+      scrollRef.current?.scrollTo({
+        x: isHorizontal ? clampedOffset : 0,
+        y: isHorizontal ? 0 : clampedOffset,
+        animated,
+      });
+    },
+    [isHorizontal, maxOffset]
+  );
+
+  const scrollPrev = useCallback(() => {
+    scrollTo(offset - viewportSize);
+  }, [offset, viewportSize, scrollTo]);
+
+  const scrollNext = useCallback(() => {
+    scrollTo(offset + viewportSize);
+  }, [offset, viewportSize, scrollTo]);
+
+  const api = useMemo(
+    () => ({
+      scrollPrev,
+      scrollNext,
+      scrollTo,
+      canScrollPrev: () => canScrollPrev,
+      canScrollNext: () => canScrollNext,
+      orientation: isHorizontal ? "horizontal" : "vertical",
+    }),
+    [
+      scrollPrev,
+      scrollNext,
+      scrollTo,
+      canScrollPrev,
+      canScrollNext,
+      isHorizontal,
+    ]
+  );
+
+  useEffect(() => {
+    if (typeof setApi === "function") {
+      setApi(api);
     }
+  }, [api, setApi]);
 
-    setCanScrollPrev(api.canScrollPrev())
-    setCanScrollNext(api.canScrollNext())
-  }, [])
+  const handleScroll = (event) => {
+    const position = isHorizontal
+      ? event.nativeEvent.contentOffset.x
+      : event.nativeEvent.contentOffset.y;
 
-  const scrollPrev = React.useCallback(() => {
-    api?.scrollPrev()
-  }, [api])
+    setOffset(position);
+  };
 
-  const scrollNext = React.useCallback(() => {
-    api?.scrollNext()
-  }, [api])
+  const handleViewportLayout = (event) => {
+    const { width, height } = event.nativeEvent.layout;
+    setViewportSize(isHorizontal ? width : height);
+  };
 
-  const handleKeyDown = React.useCallback((event) => {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault()
-      scrollPrev()
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault()
-      scrollNext()
-    }
-  }, [scrollPrev, scrollNext])
+  const handleContentSizeChange = (width, height) => {
+    setContentSize(isHorizontal ? width : height);
+  };
 
-  React.useEffect(() => {
-    if (!api || !setApi) {
-      return
-    }
-
-    setApi(api)
-  }, [api, setApi])
-
-  React.useEffect(() => {
-    if (!api) {
-      return
-    }
-
-    onSelect(api)
-    api.on("reInit", onSelect)
-    api.on("select", onSelect)
-
-    return () => {
-      api?.off("select", onSelect)
-    };
-  }, [api, onSelect])
+  const contextValue = useMemo(
+    () => ({
+      scrollRef,
+      orientation: isHorizontal ? "horizontal" : "vertical",
+      canScrollPrev,
+      canScrollNext,
+      scrollPrev,
+      scrollNext,
+      handleScroll,
+      handleViewportLayout,
+      handleContentSizeChange,
+    }),
+    [
+      isHorizontal,
+      canScrollPrev,
+      canScrollNext,
+      scrollPrev,
+      scrollNext,
+      viewportSize,
+      contentSize,
+    ]
+  );
 
   return (
-    (<CarouselContext.Provider
-      value={{
-        carouselRef,
-        api: api,
-        opts,
-        orientation:
-          orientation || (opts?.axis === "y" ? "vertical" : "horizontal"),
-        scrollPrev,
-        scrollNext,
-        canScrollPrev,
-        canScrollNext,
-      }}>
-      <div
-        ref={ref}
-        onKeyDownCapture={handleKeyDown}
-        className={cn("relative", className)}
-        role="region"
-        aria-roledescription="carousel"
-        {...props}>
+    <CarouselContext.Provider value={contextValue}>
+      <View
+        {...props}
+        style={[styles.carousel, style]}
+        accessibilityRole="scrollbar"
+      >
         {children}
-      </div>
-    </CarouselContext.Provider>)
+      </View>
+    </CarouselContext.Provider>
   );
-})
-Carousel.displayName = "Carousel"
+}
 
-const CarouselContent = React.forwardRef(({ className, ...props }, ref) => {
-  const { carouselRef, orientation } = useCarousel()
+function CarouselContent({
+  children,
+  style,
+  contentContainerStyle,
+  showsScrollIndicator = false,
+  ...props
+}) {
+  const {
+    scrollRef,
+    orientation,
+    handleScroll,
+    handleViewportLayout,
+    handleContentSizeChange,
+  } = useCarousel();
+
+  const isHorizontal = orientation === "horizontal";
 
   return (
-    (<div ref={carouselRef} className="overflow-hidden">
-      <div
-        ref={ref}
-        className={cn(
-          "flex",
-          orientation === "horizontal" ? "-ml-4" : "-mt-4 flex-col",
-          className
-        )}
-        {...props} />
-    </div>)
+    <ScrollView
+      {...props}
+      ref={scrollRef}
+      horizontal={isHorizontal}
+      showsHorizontalScrollIndicator={
+        isHorizontal && showsScrollIndicator
+      }
+      showsVerticalScrollIndicator={
+        !isHorizontal && showsScrollIndicator
+      }
+      scrollEventThrottle={16}
+      onScroll={handleScroll}
+      onLayout={handleViewportLayout}
+      onContentSizeChange={handleContentSizeChange}
+      style={style}
+      contentContainerStyle={[
+        isHorizontal
+          ? styles.horizontalContent
+          : styles.verticalContent,
+        contentContainerStyle,
+      ]}
+    >
+      {children}
+    </ScrollView>
   );
-})
-CarouselContent.displayName = "CarouselContent"
+}
 
-const CarouselItem = React.forwardRef(({ className, ...props }, ref) => {
-  const { orientation } = useCarousel()
+function CarouselItem({
+  children,
+  style,
+  ...props
+}) {
+  const { orientation } = useCarousel();
+  const isHorizontal = orientation === "horizontal";
 
   return (
-    (<div
-      ref={ref}
-      role="group"
-      aria-roledescription="slide"
-      className={cn(
-        "min-w-0 shrink-0 grow-0 basis-full",
-        orientation === "horizontal" ? "pl-4" : "pt-4",
-        className
-      )}
-      {...props} />)
+    <View
+      {...props}
+      accessibilityRole="none"
+      style={[
+        styles.item,
+        isHorizontal
+          ? styles.horizontalItem
+          : styles.verticalItem,
+        style,
+      ]}
+    >
+      {children}
+    </View>
   );
-})
-CarouselItem.displayName = "CarouselItem"
+}
 
-const CarouselPrevious = React.forwardRef(({ className, variant = "outline", size = "icon", ...props }, ref) => {
-  const { orientation, scrollPrev, canScrollPrev } = useCarousel()
+function CarouselPrevious({
+  variant = "outline",
+  size = "icon",
+  style,
+  disabled = false,
+  ...props
+}) {
+  const {
+    orientation,
+    scrollPrev,
+    canScrollPrev,
+  } = useCarousel();
+
+  const isHorizontal = orientation === "horizontal";
 
   return (
-    (<Button
-      ref={ref}
-      variant={variant}
-      size={size}
-      className={cn("absolute  h-8 w-8 rounded-full", orientation === "horizontal"
-        ? "-left-12 top-1/2 -translate-y-1/2"
-        : "-top-12 left-1/2 -translate-x-1/2 rotate-90", className)}
-      disabled={!canScrollPrev}
-      onClick={scrollPrev}
-      {...props}>
-      <ArrowLeft className="h-4 w-4" />
-      <span className="sr-only">Previous slide</span>
-    </Button>)
+    <Pressable
+      {...props}
+      accessibilityRole="button"
+      accessibilityLabel="Предишен елемент"
+      disabled={disabled || !canScrollPrev}
+      onPress={scrollPrev}
+      style={[
+        styles.navigationButton,
+        isHorizontal
+          ? styles.previousHorizontal
+          : styles.previousVertical,
+        styles[variant],
+        styles[size],
+        (disabled || !canScrollPrev) && styles.disabled,
+        style,
+      ]}
+    >
+      <ArrowLeft
+        size={18}
+        color={variant === "default" ? "#17191D" : "#FFFFFF"}
+      />
+    </Pressable>
   );
-})
-CarouselPrevious.displayName = "CarouselPrevious"
+}
 
-const CarouselNext = React.forwardRef(({ className, variant = "outline", size = "icon", ...props }, ref) => {
-  const { orientation, scrollNext, canScrollNext } = useCarousel()
+function CarouselNext({
+  variant = "outline",
+  size = "icon",
+  style,
+  disabled = false,
+  ...props
+}) {
+  const {
+    orientation,
+    scrollNext,
+    canScrollNext,
+  } = useCarousel();
+
+  const isHorizontal = orientation === "horizontal";
 
   return (
-    (<Button
-      ref={ref}
-      variant={variant}
-      size={size}
-      className={cn("absolute h-8 w-8 rounded-full", orientation === "horizontal"
-        ? "-right-12 top-1/2 -translate-y-1/2"
-        : "-bottom-12 left-1/2 -translate-x-1/2 rotate-90", className)}
-      disabled={!canScrollNext}
-      onClick={scrollNext}
-      {...props}>
-      <ArrowRight className="h-4 w-4" />
-      <span className="sr-only">Next slide</span>
-    </Button>)
+    <Pressable
+      {...props}
+      accessibilityRole="button"
+      accessibilityLabel="Следващ елемент"
+      disabled={disabled || !canScrollNext}
+      onPress={scrollNext}
+      style={[
+        styles.navigationButton,
+        isHorizontal
+          ? styles.nextHorizontal
+          : styles.nextVertical,
+        styles[variant],
+        styles[size],
+        (disabled || !canScrollNext) && styles.disabled,
+        style,
+      ]}
+    >
+      <ArrowRight
+        size={18}
+        color={variant === "default" ? "#17191D" : "#FFFFFF"}
+      />
+    </Pressable>
   );
-})
-CarouselNext.displayName = "CarouselNext"
+}
 
-export { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext };
+const styles = StyleSheet.create({
+  carousel: {
+    position: "relative",
+    width: "100%",
+  },
+  horizontalContent: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  verticalContent: {
+    flexDirection: "column",
+  },
+  item: {
+    flexShrink: 0,
+  },
+  horizontalItem: {
+    marginLeft: 16,
+  },
+  verticalItem: {
+    marginTop: 16,
+  },
+  navigationButton: {
+    position: "absolute",
+    zIndex: 2,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  previousHorizontal: {
+    left: 4,
+    top: "50%",
+    marginTop: -20,
+  },
+  nextHorizontal: {
+    right: 4,
+    top: "50%",
+    marginTop: -20,
+  },
+  previousVertical: {
+    top: 4,
+    left: "50%",
+    marginLeft: -20,
+  },
+  nextVertical: {
+    bottom: 4,
+    left: "50%",
+    marginLeft: -20,
+  },
+  default: {
+    backgroundColor: "#D6A75C",
+    borderColor: "#D6A75C",
+  },
+  outline: {
+    backgroundColor: "#202329",
+    borderColor: "#454951",
+  },
+  secondary: {
+    backgroundColor: "#30343B",
+    borderColor: "#30343B",
+  },
+  ghost: {
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+  },
+  icon: {
+    width: 40,
+    height: 40,
+  },
+  sm: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  lg: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  disabled: {
+    opacity: 0.3,
+  },
+});
+
+export {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselPrevious,
+  CarouselNext,
+};

@@ -1,86 +1,257 @@
-"use client"
 
-import * as React from "react"
-import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { X } from "lucide-react"
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
 
-import { cn } from "@/lib/utils"
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-const Dialog = DialogPrimitive.Root
+import { X } from "lucide-react-native";
 
-const DialogTrigger = DialogPrimitive.Trigger
+const DialogContext = createContext(null);
 
-const DialogPortal = DialogPrimitive.Portal
+function Dialog({
+  children,
+  open,
+  defaultOpen = false,
+  onOpenChange,
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
 
-const DialogClose = DialogPrimitive.Close
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
 
-const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-      className
-    )}
-    {...props} />
-))
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
+  const setOpen = (nextValue) => {
+    if (!isControlled) {
+      setInternalOpen(nextValue);
+    }
+    onOpenChange?.(nextValue);
+  };
 
-const DialogContent = React.forwardRef(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
-        className
-      )}
-      {...props}>
+  return (
+    <DialogContext.Provider value={{ open: isOpen, setOpen }}>
+      <View>{children}</View>
+    </DialogContext.Provider>
+  );
+}
+
+function DialogTrigger({
+  children,
+  onPress,
+  disabled = false,
+  style,
+}) {
+  const context = useContext(DialogContext);
+
+  if (!context) {
+    throw new Error("DialogTrigger must be used inside Dialog.");
+  }
+
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={(event) => {
+        onPress?.(event);
+        context.setOpen(true);
+      }}
+      style={style}
+    >
       {children}
-      <DialogPrimitive.Close
-        className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-))
-DialogContent.displayName = DialogPrimitive.Content.displayName
+    </Pressable>
+  );
+}
 
-const DialogHeader = ({
-  className,
+function DialogPortal({ children }) {
+  return <>{children}</>;
+}
+
+function DialogOverlay({ style }) {
+  const context = useContext(DialogContext);
+
+  if (!context) return null;
+
+  return (
+    <Pressable
+      style={[styles.overlay, style]}
+      onPress={() => context.setOpen(false)}
+    />
+  );
+}
+
+function DialogClose({
+  children,
+  onPress,
+  style,
+  accessibilityLabel = "Затвори",
+}) {
+  const context = useContext(DialogContext);
+
+  if (!context) {
+    throw new Error("DialogClose must be used inside Dialog.");
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={(event) => {
+        onPress?.(event);
+        context.setOpen(false);
+      }}
+      style={style}
+    >
+      {children || <X size={18} color="#A1A1AA" />}
+    </Pressable>
+  );
+}
+
+function DialogContent({
+  children,
+  style,
+  showCloseButton = true,
+  onRequestClose,
   ...props
-}) => (
-  <div
-    className={cn("flex flex-col space-y-1.5 text-center sm:text-left", className)}
-    {...props} />
-)
-DialogHeader.displayName = "DialogHeader"
+}) {
+  const context = useContext(DialogContext);
 
-const DialogFooter = ({
-  className,
-  ...props
-}) => (
-  <div
-    className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)}
-    {...props} />
-)
-DialogFooter.displayName = "DialogFooter"
+  if (!context) {
+    throw new Error("DialogContent must be used inside Dialog.");
+  }
 
-const DialogTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn("text-lg font-semibold leading-none tracking-tight", className)}
-    {...props} />
-))
-DialogTitle.displayName = DialogPrimitive.Title.displayName
+  const close = () => {
+    onRequestClose?.();
+    context.setOpen(false);
+  };
 
-const DialogDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
-    {...props} />
-))
-DialogDescription.displayName = DialogPrimitive.Description.displayName
+  return (
+    <Modal
+      visible={context.open}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={close}
+      {...props}
+    >
+      <View style={styles.modalRoot}>
+        <Pressable
+          style={styles.overlay}
+          onPress={close}
+        />
+
+        <View
+          style={[styles.content, style]}
+        >
+          {showCloseButton ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Затвори"
+              onPress={close}
+              style={styles.closeButton}
+            >
+              <X size={18} color="#A1A1AA" />
+            </Pressable>
+          ) : null}
+
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function DialogHeader({ children, style }) {
+  return (
+    <View style={[styles.header, style]}>
+      {children}
+    </View>
+  );
+}
+
+function DialogFooter({ children, style }) {
+  return (
+    <View style={[styles.footer, style]}>
+      {children}
+    </View>
+  );
+}
+
+function DialogTitle({ children, style }) {
+  return (
+    <Text style={[styles.title, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function DialogDescription({ children, style }) {
+  return (
+    <Text style={[styles.description, style]}>
+      {children}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+    backgroundColor: "rgba(0,0,0,0.65)",
+  },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.65)",
+  },
+  content: {
+    width: "100%",
+    maxWidth: 480,
+    maxHeight: "85%",
+    padding: 24,
+    paddingTop: 30,
+    borderRadius: 12,
+    backgroundColor: "#202329",
+    borderWidth: 1,
+    borderColor: "#454951",
+    elevation: 10,
+  },
+  closeButton: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    zIndex: 2,
+    padding: 6,
+  },
+  header: {
+    gap: 6,
+    marginBottom: 16,
+  },
+  footer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 16,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  description: {
+    color: "#A1A1AA",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+});
 
 export {
   Dialog,
@@ -93,4 +264,4 @@ export {
   DialogFooter,
   DialogTitle,
   DialogDescription,
-}
+};
