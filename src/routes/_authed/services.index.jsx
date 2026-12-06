@@ -38,6 +38,7 @@ export default function ServicesPage() {
   const isAdmin = user?.role === "admin";
 
   const loadServices = useCallback(async (isRefresh = false) => {
+    console.log("ACTUAL SUPABASE URL:", supabase.supabaseUrl);
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
@@ -55,6 +56,7 @@ export default function ServicesPage() {
 
       setServices(data || []);
     } catch (err) {
+      console.log("SUPABASE SERVICES ERROR:", err);
       setError(err?.message || "Услугите не могат да бъдат заредени.");
     } finally {
       setLoading(false);

@@ -340,4 +340,3 @@ const styles = StyleSheet.create({
 });
 
 
-export { default as Services } from "@/routes/_authed/services.index";
