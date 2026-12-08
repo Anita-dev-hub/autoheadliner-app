@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   View,
@@ -9,25 +8,40 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Lock, LogIn, Mail } from "lucide-react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { supabase } from "@/api/Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
+import { signInWithProvider } from "@/lib/authMfaFlow";
+import { safeReturnTo } from "@/lib/authReturnTo";
 
 export function LoginPage() {
+  const params = useLocalSearchParams();
+  const returnTo = safeReturnTo(params);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   async function submit() {
+    if (busy || googleBusy) return;
+
     setError("");
 
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
       setError("Моля, въведете имейл и парола.");
+      return;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(normalizedEmail)) {
+      setError("Моля, въведете валиден имейл адрес.");
       return;
     }
 
@@ -40,27 +54,68 @@ export function LoginPage() {
           password,
         });
 
-      if (loginError) {
-        throw loginError;
+      if (loginError) throw loginError;
+
+      const {
+        data: assurance,
+        error: assuranceError,
+      } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+      if (assuranceError) throw assuranceError;
+
+      if (
+        assurance?.currentLevel === "aal1" &&
+        assurance?.nextLevel === "aal2"
+      ) {
+        router.replace({
+          pathname: "/mfa",
+          params: { returnTo },
+        });
+        return;
       }
 
-      router.replace("/");
+      router.replace(returnTo);
     } catch (err) {
-      setError(
-        err?.message === "Invalid login credentials"
-          ? "Невалиден имейл или парола."
-          : err?.message || "Възникна грешка при входа."
-      );
+      const message = err?.message || "";
+
+      if (
+        message === "Invalid login credentials" ||
+        err?.code === "invalid_credentials"
+      ) {
+        setError("Невалиден имейл или парола.");
+      } else if (err?.code === "email_not_confirmed") {
+        setError(
+          "Имейлът ви все още не е потвърден. Проверете пощата си."
+        );
+      } else {
+        setError(
+          message || "Възникна грешка при входа. Опитайте отново."
+        );
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function googleLogin() {
-    setError(
-      "Google входът ще бъде активиран след настройката на Supabase OAuth."
-    );
+    if (busy || googleBusy) return;
+
+    setError("");
+    setGoogleBusy(true);
+
+    try {
+      await signInWithProvider("google", returnTo);
+    } catch (err) {
+      setError(
+        err?.message ||
+          "Неуспешен вход с Google. Опитайте отново."
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
   }
+
+  const isBusy = busy || googleBusy;
 
   return (
     <AuthLayout
@@ -69,9 +124,24 @@ export function LoginPage() {
       subtitle="Влезте в профила си в AutoRoof"
     >
       <View style={styles.container}>
-        <Pressable style={styles.googleButton} onPress={googleLogin}>
-          <GoogleIcon size={20} />
-          <Text style={styles.googleText}>Продължи с Google</Text>
+        <Pressable
+          style={[
+            styles.googleButton,
+            isBusy && styles.disabledButton,
+          ]}
+          onPress={googleLogin}
+          disabled={isBusy}
+        >
+          {googleBusy ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <GoogleIcon size={20} />
+              <Text style={styles.googleText}>
+                Продължи с Google
+              </Text>
+            </>
+          )}
         </Pressable>
 
         <View style={styles.divider}>
@@ -81,13 +151,16 @@ export function LoginPage() {
         </View>
 
         {!!error && (
-          <Text style={styles.error}>{error}</Text>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error}
+          </Text>
         )}
 
         <Text style={styles.label}>Имейл</Text>
 
         <View style={styles.inputContainer}>
           <Mail size={18} color="#999999" />
+
           <TextInput
             style={styles.input}
             placeholder="ime@primer.bg"
@@ -99,7 +172,7 @@ export function LoginPage() {
             autoCorrect={false}
             autoComplete="email"
             textContentType="emailAddress"
-            editable={!busy}
+            editable={!isBusy}
             returnKeyType="next"
           />
         </View>
@@ -108,14 +181,23 @@ export function LoginPage() {
           <Text style={styles.label}>Парола</Text>
 
           <Pressable
-            onPress={() => router.push("/forgot-password")}
+            disabled={isBusy}
+            onPress={() =>
+              router.push({
+                pathname: "/forgot-password",
+                params: { returnTo },
+              })
+            }
           >
-            <Text style={styles.forgotText}>Забравена парола?</Text>
+            <Text style={styles.forgotText}>
+              Забравена парола?
+            </Text>
           </Pressable>
         </View>
 
         <View style={styles.inputContainer}>
           <Lock size={18} color="#999999" />
+
           <TextInput
             style={styles.input}
             placeholder="••••••••"
@@ -125,16 +207,19 @@ export function LoginPage() {
             secureTextEntry
             autoComplete="current-password"
             textContentType="password"
-            editable={!busy}
+            editable={!isBusy}
             returnKeyType="go"
             onSubmitEditing={submit}
           />
         </View>
 
         <Pressable
-          style={[styles.submitButton, busy && styles.disabledButton]}
+          style={[
+            styles.submitButton,
+            isBusy && styles.disabledButton,
+          ]}
           onPress={submit}
-          disabled={busy}
+          disabled={isBusy}
         >
           {busy ? (
             <ActivityIndicator color="#111111" />
@@ -144,9 +229,22 @@ export function LoginPage() {
         </Pressable>
 
         <View style={styles.registerRow}>
-          <Text style={styles.registerText}>Нямате профил? </Text>
-          <Pressable onPress={() => router.push("/register")}>
-            <Text style={styles.registerLink}>Регистрация</Text>
+          <Text style={styles.registerText}>
+            Нямате профил?{" "}
+          </Text>
+
+          <Pressable
+            disabled={isBusy}
+            onPress={() =>
+              router.push({
+                pathname: "/register",
+                params: { returnTo },
+              })
+            }
+          >
+            <Text style={styles.registerLink}>
+              Регистрация
+            </Text>
           </Pressable>
         </View>
       </View>

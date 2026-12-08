@@ -1,4 +1,3 @@
-
 import { supabase } from "@/api/Client";
 
 export async function listMfaFactors() {

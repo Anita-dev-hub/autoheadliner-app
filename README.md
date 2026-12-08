@@ -1,8 +1,7 @@
 # autoheadliner-app
 Built with React Native, Expo...
-# Welcome to your Expo app 👋
-
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+# Application Name: AutoRoof
+# Application Category / Topic: Automotive Services 
 
 ## Get started
 
@@ -18,41 +17,91 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+# User Access & Permissions
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Guest (Not Authenticated):
+ - Access to public application screens.
+ - Browse available automotive services and their details.
+ - Authentication is required for account-related functionality.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+ Authenticated User:
+ - Access the service request flow.
 
-## Get a fresh project
+# Authentication & Session Handling
+Authentication is managed by Supabase Auth.
+Users can sign in or register using email and password.
+On logout, the Supabase session is terminated.
+Session Persistence.
+Automatic session restoration is handled by the Supabase client when the application restarts.
 
-When you're ready, run:
+# Navigation Structure
+Home screen
+Services
+Service details
+New service request
 
-```bash
-npm run reset-project
-```
+# List → Details Flow
+List / Overview Screen
+ - The Services screen displays automotive services retrieved from the Supabase database.
+Details Screen 
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+# Data Source & Backend
+ Real backend – Supabase.
+ - PostgreSQL database
+ - Authentication
+ - Storage
+ - Row Level Security (RLS)
+ - Backend functions 
 
-### Other setup steps
+# Data Operations (CRUD)
+ Read (GET)
+  - Retrieve available services from Supabase.
+  - Retrieve the authenticated user's profile.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+ Create (POST)
+  - Service requests are handled through the request creation    flow.
+  - User registration is handled by Supabase Auth.
+  - User profiles are created through the configured database trigger.
 
-## Learn more
+ Update / Delete (Mutation)
+  - Profile and account-related changes depend on the configured database permissions.
+  - MFA factors can be enrolled, verified and removed through Supabase Auth.
 
-To learn more about developing your project with Expo, look at the following resources:
+# Forms & Validation
+Forms:
+- Login form
+- Registration form
+- Password recovery form
+- Password reset form
+- MFA verification form
+- MFA setup form
+- Service request form
+Validation Rules:
+- Email: required and must have a valid email format.
+- Password
+- Phone number
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+# Native Device Features
+ - Image Picker dependency is included in the project.
+ - Native device image selection is subject to verification in the request or profile flow.
 
-## Join the community
+# Typical User Flow
+- The user opens AutoRoof.
+- The user browses the available automotive services.
+- The user selects a service and views its details.
+- The user signs in or registers when authentication is required.
+- The user proceeds to the service request flow.
 
-Join our community of developers creating universal apps.
+# Error & Edge Case Handling
+Authentication Errors. Invalid credentials and failed authentication attempts are handled by the authentication screens.
+Network or Data Errors
+Supabase query errors are checked and handled by the application logic.
+Empty or Missing Data States
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Technology Stack
+- React Native
+- Expo
+- Expo Router
+- Supabase
+- PostgreSQL
+- JavaScript
