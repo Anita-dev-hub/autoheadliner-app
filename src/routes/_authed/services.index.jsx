@@ -56,8 +56,10 @@ export default function ServicesPage() {
 
       setServices(data || []);
     } catch (err) {
-      console.log("SUPABASE SERVICES ERROR:", err);
-      setError(err?.message || "Услугите не могат да бъдат заредени.");
+      console.log("SUPABASE SERVICES ERROR:", JSON.stringify(err, null, 2));
+      setError(
+        `${err?.code || "ERROR"}: ${err?.message || "Неизвестна грешка"}`
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);

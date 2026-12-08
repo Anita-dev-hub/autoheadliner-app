@@ -36,7 +36,7 @@ export function ForgotPasswordPage() {
     try {
       const { error: resetError } =
         await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-          redirectTo: "autor oof://reset-password",
+          redirectTo: "autoroof://reset-password",
         });
 
       // Не разкриваме дали имейлът е регистриран.

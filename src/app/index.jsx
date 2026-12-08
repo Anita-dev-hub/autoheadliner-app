@@ -122,7 +122,7 @@ export default function Index() {
 
           <Pressable
             style={styles.primaryButton}
-            onPress={() => router.push("/requests")}
+            onPress={() => router.push("/requests/new")}
           >
             <Text style={styles.primaryButtonText}>
               ИЗПРАТИ ЗАПИТВАНЕ →
