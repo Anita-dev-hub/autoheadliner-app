@@ -1,6 +1,10 @@
 # autoheadliner-app
 Built with React Native, Expo...
 # Application Name: AutoRoof
+
+## Android APK
+[Download AutoRoof APK](https://expo.dev/accounts/anitaboncheva/projects/autoroof/builds/14587e25-7b44-40de-8b9e-8399d1d794f2)
+
 # Application Category / Topic: Automotive Services 
 
 ## Get started

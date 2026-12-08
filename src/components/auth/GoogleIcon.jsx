@@ -1,4 +1,3 @@
-
 import { View } from "react-native";
 
 export function GoogleIcon({ size = 20 }) {
