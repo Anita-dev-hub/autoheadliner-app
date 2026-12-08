@@ -39,7 +39,7 @@ export default function BottomNav() {
           return (
             <Pressable
               key={to}
-              onPress={() => router.push(to)}
+              onPress={() => router.push(/register|login/.test(pathname) ? "/" : to)}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
