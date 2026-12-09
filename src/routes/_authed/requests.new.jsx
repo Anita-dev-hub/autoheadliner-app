@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -94,7 +93,8 @@ export default function NewRequestPage() {
     const requestData = {
       created_by_id: user.id,
       customer_name: values.customer_name?.trim() || "",
-      phone: values.phone?.trim() || "",
+      customer_email: user.email?.trim() || "",
+      customer_phone: values.customer_phone?.trim() || "",
       vehicle_make: values.car_brand?.trim() || "",
       vehicle_model: values.car_model?.trim() || "",
       vehicle_year: values.manufacturing_year
@@ -123,11 +123,14 @@ export default function NewRequestPage() {
 
       if (insertError) throw insertError;
 
-      router.replace(`/requests/${data.id}`);
+      router.replace({
+        pathname: "/requests/[requestId]",
+        params: { requestId: data.id },
+      });
     } catch (err) {
       setError(
         err?.message ||
-          "Заявката не беше изпратена. Опитайте отново."
+        "Заявката не беше изпратена. Опитайте отново."
       );
     } finally {
       setSaving(false);
@@ -166,7 +169,7 @@ export default function NewRequestPage() {
             services={services}
             initialValues={{
               customer_name: user?.full_name || "",
-              phone: user?.phone || "",
+              customer_phone: user?.phone || "",
               service_id: serviceId,
             }}
             onSubmit={handleSubmit}

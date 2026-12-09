@@ -283,7 +283,7 @@ export default function RequestDetailsPage() {
           />
           <InfoRow
             label="Телефон"
-            value={request.phone || "—"}
+            value={request.customer_phone || "—"}
           />
           <InfoRow
             label="Услуга"
