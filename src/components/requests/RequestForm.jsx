@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -23,15 +23,15 @@ const MAX_QUANTITY = 50;
 
 const EMPTY = {
   customer_name: "",
-  phone: "",
-  car_brand: "",
-  car_model: "",
-  manufacturing_year: "",
+  customer_phone: "",
+  vehicle_make: "",
+  vehicle_model: "",
+  vehicle_year: "",
   service_id: "",
   quantity: "1",
-  material: "",
+  materials: "",
   description: "",
-  appointment_date: "",
+  preferred_date: "",
   image_url: "",
 };
 
@@ -80,12 +80,7 @@ function FormField({
   );
 }
 
-function ServiceSelector({
-  services,
-  value,
-  onChange,
-  error,
-}) {
+function ServiceSelector({ services, value, onChange, error }) {
   const [visible, setVisible] = useState(false);
 
   const selectedService = services.find(
@@ -196,28 +191,40 @@ export default function RequestForm({
   services = [],
   onSubmit,
   submitLabel = "Изпрати запитване",
+  disabled = false,
 }) {
-  const [image, setImage] = useState(
-    initialValues?.image_url ?? ""
-  );
-
   const safeServices = Array.isArray(services)
     ? services
     : [];
+
+  const formValues = useMemo(
+    () => ({
+      ...EMPTY,
+      ...(initialValues || {}),
+      phone: initialValues?.phone ?? "",
+      image_url: initialValues?.image_url ?? "",
+    }),
+    [initialValues]
+  );
+
+  const [image, setImage] = useState(formValues.image_url);
 
   const {
     control,
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(requestSchema),
-    defaultValues: {
-      ...EMPTY,
-      ...initialValues,
-    },
+    defaultValues: formValues,
   });
+
+  useEffect(() => {
+    reset(formValues);
+    setImage(formValues.image_url);
+  }, [formValues, reset]);
 
   const serviceId = watch("service_id");
   const quantity = watch("quantity");
@@ -268,6 +275,7 @@ export default function RequestForm({
   const submitForm = handleSubmit(async (values) => {
     await onSubmit({
       ...values,
+      phone: String(values.phone ?? "").trim(),
       image_url: image || values.image_url || "",
     });
   });
@@ -450,15 +458,17 @@ export default function RequestForm({
 
         <Pressable
           onPress={submitForm}
-          disabled={isSubmitting}
+          disabled={isSubmitting || disabled}
           style={[
             styles.submitButton,
-            isSubmitting && styles.submitDisabled,
+            (isSubmitting || disabled) && styles.submitDisabled,
           ]}
           accessibilityRole="button"
         >
           <Text style={styles.submitButtonText}>
-            {isSubmitting ? "Изпращане..." : submitLabel}
+            {isSubmitting || disabled
+              ? "Изпращане..."
+              : submitLabel}
           </Text>
         </Pressable>
       </ScrollView>

@@ -95,23 +95,22 @@ export default function NewRequestPage() {
       customer_name: values.customer_name?.trim() || "",
       customer_email: user.email?.trim() || "",
       customer_phone: values.customer_phone?.trim() || "",
-      vehicle_make: values.car_brand?.trim() || "",
-      vehicle_model: values.car_model?.trim() || "",
-      vehicle_year: values.manufacturing_year
-        ? Number(values.manufacturing_year)
+      vehicle_make: values.vehicle_make?.trim() || "",
+      vehicle_model: values.vehicle_model?.trim() || "",
+      vehicle_year: values.vehicle_year
+        ? Number(values.vehicle_year)
         : null,
       service_id: service.id,
       service_name: service.name,
-      quantity,
+      quantity: Number(quantity),
       unit_price: hasUnitPrice ? unitPrice : null,
-      total_price: hasUnitPrice ? unitPrice * quantity : null,
-      materials: values.material || "",
-      description: values.description || "",
-      preferred_date: values.appointment_date || null,
+      total_price: hasUnitPrice ? unitPrice * Number(quantity) : null,
+      materials: values.materials?.trim() || "",
+      description: values.description?.trim() || "",
+      preferred_date: values.preferred_date || null,
       image_url: values.image_url || null,
       status: "new",
     };
-
     setSaving(true);
 
     try {
