@@ -1,6 +1,8 @@
 # autoheadliner-app
-Built with React Native, Expo...
+Built with React Native, Expo and JavaScript.
+
 # Application Name: AutoRoof
+AutoRoof is a mobile application designed to help users easily explore, manage, and request automotive roof-related services. 
 
 ## Android APK
 [Download AutoRoof APK](https://expo.dev/accounts/anitaboncheva/projects/autoroof/builds/999370a7-5626-4e3c-a777-93b2ff6c9bd8)
